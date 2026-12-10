@@ -7,7 +7,7 @@
   <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、12 大統計檢定與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -26,13 +26,17 @@
   <!-- ==================== FLOATING TOP NAVIGATION DOCK ==================== -->
   <header class="top-dock-wrap">
     <div class="top-dock">
-      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計工作站">
-        <svg class="brand-crest" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1.2"/>
-          <path d="M6 22 C10.5 22 12 10 16 10 S21.5 22 26 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-          <circle cx="16" cy="10" r="2" fill="#818CF8"/>
+      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計星盤">
+        <svg class="brand-crest" viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1" stroke-dasharray="2 3"/>
+          <circle cx="18" cy="18" r="11.5" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1"/>
+          <path d="M7 23 C12 23 13.5 11.5 18 11.5 S24 23 29 23" fill="none" stroke="#DFC186" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M18 6 L19.2 9.2 L22.4 10.4 L19.2 11.6 L18 14.8 L16.8 11.6 L13.6 10.4 L16.8 9.2 Z" fill="#F3DDB0"/>
         </svg>
-        <span class="brand-name">BioNova</span>
+        <div class="brand-txt">
+          <span class="brand-name">BioNova</span>
+          <span class="brand-tag">OBSERVATORY</span>
+        </div>
       </a>
 
       <nav class="top-nav" id="rail-nav" aria-label="主要工作流程">
@@ -324,26 +328,49 @@
 
         <!-- ===================== 03 ANALYZE & SEABORN PLOT STUDIO ===================== -->
         <section data-view="analyze" hidden>
-          <div class="view-head">
-            <div>
-              <div class="view-kicker">ANALYSIS &amp; PLOTS</div>
+          <div class="view-head hero-observatory">
+            <div class="hero-copy">
+              <div class="view-kicker">OBSERVATORY · STAGE 03 · 17 METHODS</div>
               <h1>統計分析與出版級繪圖</h1>
               <p>自動執行假設診斷、效應量與 95% 信賴區間、APA 報告文字，並可微調 Seaborn / 期刊圖表與匯出多格式報告。</p>
             </div>
-            <div class="row export-bar">
-              <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
-              <details class="exp-menu">
-                <summary class="btn ghost sm">匯出報告 ▾</summary>
-                <div class="exp-drop">
-                  <button type="button" id="dl-word">Word 文件 (.doc)</button>
-                  <button type="button" id="dl-xlsx">Excel 活頁簿 (.xlsx)</button>
-                  <button type="button" id="dl-latex">LaTeX 三線表 (.tex)</button>
-                  <button type="button" id="dl-md">Markdown 報告 (.md)</button>
-                  <button type="button" id="dl-html">獨立網頁報告 (.html)</button>
-                  <button type="button" id="dl-json">結構化資料 (.json)</button>
-                  <button type="button" id="dl-pdf">列印／另存 PDF</button>
-                </div>
-              </details>
+            <div class="hero-right">
+              <svg class="hero-wave" viewBox="0 0 210 54" aria-hidden="true">
+                <defs>
+                  <linearGradient id="gw" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#DFC186" stop-opacity="0"/>
+                    <stop offset="35%" stop-color="#DFC186" stop-opacity=".85"/>
+                    <stop offset="65%" stop-color="#6EE7C8" stop-opacity=".75"/>
+                    <stop offset="100%" stop-color="#6EE7C8" stop-opacity="0"/>
+                  </linearGradient>
+                  <linearGradient id="gw-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#DFC186" stop-opacity=".18"/>
+                    <stop offset="100%" stop-color="#DFC186" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <line x1="12" y1="44" x2="198" y2="44" stroke="rgba(223,193,134,.22)" stroke-width="1"/>
+                <line x1="105" y1="8" x2="105" y2="44" stroke="rgba(223,193,134,.35)" stroke-width="1" stroke-dasharray="2 3"/>
+                <path d="M12 44 C48 44 72 10 105 10 C138 10 162 44 198 44 Z" fill="url(#gw-fill)"/>
+                <path class="wave-stroke" d="M12 44 C48 44 72 10 105 10 C138 10 162 44 198 44" fill="none" stroke="url(#gw)" stroke-width="1.8" stroke-linecap="round"/>
+                <circle cx="105" cy="10" r="2.8" fill="#F3DDB0"/>
+                <circle cx="67" cy="29" r="1.8" fill="#DFC186" fill-opacity=".8"/>
+                <circle cx="143" cy="29" r="1.8" fill="#6EE7C8" fill-opacity=".8"/>
+              </svg>
+              <div class="row export-bar">
+                <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
+                <details class="exp-menu">
+                  <summary class="btn ghost sm">匯出報告 ▾</summary>
+                  <div class="exp-drop">
+                    <button type="button" id="dl-word">Word 文件 (.doc)</button>
+                    <button type="button" id="dl-xlsx">Excel 活頁簿 (.xlsx)</button>
+                    <button type="button" id="dl-latex">LaTeX 三線表 (.tex)</button>
+                    <button type="button" id="dl-md">Markdown 報告 (.md)</button>
+                    <button type="button" id="dl-html">獨立網頁報告 (.html)</button>
+                    <button type="button" id="dl-json">結構化資料 (.json)</button>
+                    <button type="button" id="dl-pdf">列印／另存 PDF</button>
+                  </div>
+                </details>
+              </div>
             </div>
           </div>
 
