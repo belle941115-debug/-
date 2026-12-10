@@ -20,9 +20,9 @@
   const COLORS = [
     [226, 240, 255], // crisp starlight
     [226, 240, 255],
-    [45, 212, 191],  // bioluminescent teal
+    [174, 181, 231],  // bioluminescent teal
     [167, 139, 250], // nebula violet
-    [251, 191, 36]   // supernova gold
+    [210, 196, 243]   // supernova gold
   ];
 
   function resize() {
@@ -32,14 +32,14 @@
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.min(145, Math.max(55, Math.round((W * H) / 13500)));
+    const count = Math.min(170, Math.max(55, Math.round((W * H) / 9000)));
     stars = Array.from({ length: count }, () => {
       const z = 0.25 + Math.random() * 0.85;
       const col = COLORS[Math.floor(Math.random() * COLORS.length)];
       return {
         x: Math.random() * W,
         y: Math.random() * H,
-        r: 0.55 + z * 1.25,
+        r: 0.35 + z * 0.7,
         z,
         vx: (Math.random() - 0.5) * 0.08 * z,
         vy: -0.03 - Math.random() * 0.07 * z,
@@ -120,7 +120,7 @@
           const d = Math.hypot(dx, dy);
           if (d < 120) {
             const a = (1 - d / 120) * (isLight ? 0.14 : 0.22);
-            ctx.strokeStyle = `rgba(45, 212, 191, ${a.toFixed(3)})`;
+            ctx.strokeStyle = `rgba(183, 163, 235, ${a.toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(near[i].x, near[i].y);
             ctx.lineTo(near[j].x, near[j].y);
@@ -141,8 +141,8 @@
       const alpha = Math.sin(prog * Math.PI) * 0.7;
       const grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 11, m.y - m.vy * 11);
       grad.addColorStop(0, `rgba(226, 248, 255, ${alpha.toFixed(3)})`);
-      grad.addColorStop(0.4, `rgba(45, 212, 191, ${(alpha * 0.5).toFixed(3)})`);
-      grad.addColorStop(1, "rgba(45, 212, 191, 0)");
+      grad.addColorStop(0.4, `rgba(183, 163, 235, ${(alpha * 0.5).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(183, 163, 235, 0)");
       ctx.strokeStyle = grad;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -164,9 +164,15 @@
     active = !!on;
     document.body.classList.toggle("stars-off", !active);
     const btn = document.getElementById("stars-btn");
-    if (btn) btn.textContent = active ? "✦ 星空開" : "✦ 星空關";
+    if (btn) {
+      btn.textContent = active ? "✦ 星空開" : "✦ 星空關";
+      btn.setAttribute("aria-pressed", String(active));
+    }
     try { localStorage.setItem("bionova-stars", active ? "1" : "0"); } catch (e) {}
-    if (active) start();
+    if (active) {
+      if (RMOT()) { frame(); if (rafId) cancelAnimationFrame(rafId); rafId = null; }
+      else start();
+    }
     else if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   }
 
