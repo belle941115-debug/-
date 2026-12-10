@@ -728,8 +728,10 @@ function renderResult(r) {
       <div class="res-grid"><div class="stack">${r.tables.join("")}</div><div class="stack">${r.charts.join("")}</div></div>
       ${r.charts.length ? axisPanel(r) : ""}
       ${r.plan ? `<p class="plan">${r.plan}</p>` : ""}
-      <section class="apa-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">APA 格式報告文字</div><button class="btn ghost sm" type="button" data-copy-apa="${r.id}">複製文字</button></div><p class="apa-text" id="apa-${r.id}">${r.apa}</p></section>
-      <section class="ai-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">AI 白話解讀</div><button class="btn ghost sm" type="button" data-ai-explain="${r.id}">✦ 請 AI 白話解讀</button></div><p class="ai-out" id="ai-${r.id}"${r.aiText ? "" : " hidden"}>${esc(r.aiText || "")}</p><p class="hint">僅傳送此卡統計摘要，不傳送原始資料。</p></section>
+      <div class="bento-2">
+        <section class="apa-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">APA 格式報告文字</div><button class="btn ghost sm" type="button" data-copy-apa="${r.id}">複製文字</button></div><p class="apa-text" id="apa-${r.id}">${r.apa}</p></section>
+        <section class="ai-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">AI 白話解讀</div><button class="btn ghost sm" type="button" data-ai-explain="${r.id}">✦ 請 AI 白話解讀</button></div><p class="ai-out" id="ai-${r.id}"${r.aiText ? "" : " hidden"}>${esc(r.aiText || "")}</p><p class="hint">僅傳送此卡統計摘要，不傳送原始資料。</p></section>
+      </div>
       <details class="fold"><summary>在其他軟體重現（R、Python + Seaborn、SPSS、Stata、SAS）</summary><div class="fold-body">
         <div class="row" style="justify-content:space-between"><div class="code-tabs" role="tablist">${TABS.map((k, i) => `<button type="button" role="tab" aria-selected="${i === 0}" data-ctab="${r.id}:${k}">${k === "Python" ? "Python + Seaborn" : k}</button>`).join("")}</div><button class="btn ghost sm" type="button" data-copy-code="${r.id}">複製程式碼</button></div>
         <pre class="code" id="code-${r.id}">${esc(PRE.R + "\n" + r.code.R)}</pre>
@@ -907,7 +909,7 @@ const QS = [
 let adv = { q: "compare", sel: {} };
 
 function renderAdvisor() {
-  $("#q-cards").innerHTML = QS.map(([k, t, d]) => `<label class="q-card"><input type="radio" name="advq" value="${k}"${adv.q === k ? " checked" : ""}><b>${t}</b><span>${d}</span></label>`).join("");
+  $("#q-cards").innerHTML = QS.map(([k, t, d], idx) => `<label class="q-card"><input type="radio" name="advq" value="${k}"${adv.q === k ? " checked" : ""}><span class="q-idx">0${idx + 1}</span><b>${t}</b><span>${d}</span></label>`).join("");
   const s = adv.sel, F = {
     describe: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">選擇要摘要的變數</span>${multiList("adv-vars", s.vars?.length ? s.vars : S.vars.slice(0, 4).map(v => v.name))}</div>`,
     reliab: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">同一量表題項</span>${multiList("adv-items", s.items || [], "num")}</div>`,

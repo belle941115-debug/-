@@ -7,7 +7,7 @@
   <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、12 大統計檢定與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;900&family=Noto+Serif+TC:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@300;400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&family=Outfit:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -99,9 +99,39 @@
             <span class="source-chip"><span class="dot"></span><span id="src-label">尚未載入資料</span></span>
           </div>
 
-          <div class="cols">
+          <div class="cols cols-data">
             <div class="stack">
-              <div class="panel stack">
+              <div class="panel stack empty-state" id="data-empty">
+                <h2>尚未載入資料集</h2>
+                <p class="muted" style="max-width:460px">從右側拖放 Excel / CSV 檔案，或直接載入內建的 60 位受試者模擬資料，立即體驗全部 12 種統計分析與 Seaborn 繪圖微調。</p>
+                <div class="row">
+                  <button class="btn" id="empty-pick" type="button">選擇檔案</button>
+                  <button class="btn ghost load-sample-bio" type="button">載入生統臨床範例（60 人）</button>
+                  <button class="btn quiet load-sample-edu" type="button">載入教學研究範例（60 人）</button>
+                </div>
+              </div>
+
+              <div class="stack" id="data-main" hidden>
+                <div class="quality" id="quality"></div>
+                <div class="panel stack">
+                  <div class="row" style="justify-content:space-between">
+                    <h2>變數偵測與型態設定</h2>
+                    <span class="hint">自動辨識欄位型態，可隨時手動切換或進行反向計分</span>
+                  </div>
+                  <div class="tblwrap" id="var-table"></div>
+                </div>
+                <div class="panel stack">
+                  <div class="row" style="justify-content:space-between">
+                    <h2>資料表格預覽（可點擊編輯）</h2>
+                    <span class="hint" id="preview-note"></span>
+                  </div>
+                  <div class="preview-wrap" id="preview"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel panel-accent stack">
                 <h2>匯入原始資料</h2>
                 <div class="dropzone" id="dropzone">
                   <div>拖放 Excel（.xlsx / .xls）、ODS 或 CSV 檔案到此處</div>
@@ -147,7 +177,7 @@
                   <input type="text" id="cv-name" placeholder="例如：依從性總分">
                 </label>
                 <button class="btn ghost sm" id="cv-run" type="button">新增變數</button>
-                <p class="hint">任一題項缺失時新變數記為缺失；反向題請先於右側變數表點選「反向計分」。</p>
+                <p class="hint">任一題項缺失時新變數記為缺失；反向題請先於左側變數表點選「反向計分」。</p>
               </div>
 
               <div class="panel stack">
@@ -178,36 +208,6 @@
                 </div>
               </div>
             </div>
-
-            <div class="stack">
-              <div class="panel stack empty-state" id="data-empty">
-                <h2>尚未載入資料集</h2>
-                <p class="muted" style="max-width:460px">從左側拖放 Excel / CSV 檔案，或直接載入內建的 60 位受試者模擬資料，立即體驗全部 12 種統計分析與 Seaborn 繪圖微調。</p>
-                <div class="row">
-                  <button class="btn" id="empty-pick" type="button">選擇檔案</button>
-                  <button class="btn ghost load-sample-bio" type="button">載入生統臨床範例（60 人）</button>
-                  <button class="btn quiet load-sample-edu" type="button">載入教學研究範例（60 人）</button>
-                </div>
-              </div>
-
-              <div class="stack" id="data-main" hidden>
-                <div class="quality" id="quality"></div>
-                <div class="panel stack">
-                  <div class="row" style="justify-content:space-between">
-                    <h2>變數偵測與型態設定</h2>
-                    <span class="hint">自動辨識欄位型態，可隨時手動切換或進行反向計分</span>
-                  </div>
-                  <div class="tblwrap" id="var-table"></div>
-                </div>
-                <div class="panel stack">
-                  <div class="row" style="justify-content:space-between">
-                    <h2>資料表格預覽（可點擊編輯）</h2>
-                    <span class="hint" id="preview-note"></span>
-                  </div>
-                  <div class="preview-wrap" id="preview"></div>
-                </div>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -221,15 +221,15 @@
             </div>
           </div>
 
-          <div class="stack">
-            <div class="panel stack">
+          <div class="advisor-bento">
+            <div class="panel panel-cosmic stack">
               <div class="row" style="justify-content:space-between">
                 <h2>自然語言描述你的研究問題</h2>
                 <span class="pill main">✦ AI 統計顧問</span>
               </div>
               <textarea id="ai-q" rows="3" style="font-family:var(--f-body);font-size:14.5px" placeholder="例如：我想比較三種療程在第 8 週 HbA1c 是否有顯著差異，並控制基準期 HbA1c。"></textarea>
               <div class="row">
-                <button class="btn violet" id="ai-ask" type="button">請 AI 推薦方法</button>
+                <button class="btn violet" id="ai-ask" type="button">✦ 請 AI 推薦方法</button>
                 <span class="hint">只傳送變數名稱、型態與範圍摘要，不送出任何原始資料。</span>
               </div>
               <div id="ai-rec"></div>
@@ -240,12 +240,13 @@
               <div class="q-cards" id="q-cards"></div>
             </div>
 
-            <div class="panel stack">
-              <h2>選擇對應變數</h2>
-              <div id="adv-fields" class="stack"></div>
+            <div class="advisor-split">
+              <div class="panel stack">
+                <h2>選擇對應變數</h2>
+                <div id="adv-fields" class="stack"></div>
+              </div>
+              <div id="adv-rec"></div>
             </div>
-
-            <div id="adv-rec"></div>
           </div>
         </section>
 
