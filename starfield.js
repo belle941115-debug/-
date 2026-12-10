@@ -1,10 +1,10 @@
 /* ==========================================================================
-   BioNova Sci-Fi Starfield & Constellation Micro-Interactions
-   Deep-space twinkling stars, cyan cursor constellation links & shooting stars
+   BioNova Starfield & Tactile Micro-Interaction Engine
+   Lightweight interactive constellation canvas + magnetic spotlight cards
    ========================================================================== */
 "use strict";
 
-(function initBioNovaSciFiStars() {
+(function initBioNovaAtmosphere() {
   const RMOT = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canvas = document.getElementById("starfield");
   if (!canvas) return;
@@ -18,11 +18,11 @@
   let rafId = null;
 
   const COLORS = [
-    [226, 242, 255], // crisp ice-white starlight
-    [226, 242, 255],
-    [56, 189, 248],  // electric sky cyan
+    [226, 240, 255], // crisp starlight
+    [226, 240, 255],
     [45, 212, 191],  // bioluminescent teal
-    [129, 140, 248]  // cosmic indigo
+    [167, 139, 250], // nebula violet
+    [251, 191, 36]   // supernova gold
   ];
 
   function resize() {
@@ -32,19 +32,20 @@
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.min(150, Math.max(60, Math.round((W * H) / 13000)));
+    const count = Math.min(145, Math.max(55, Math.round((W * H) / 13500)));
     stars = Array.from({ length: count }, () => {
       const z = 0.25 + Math.random() * 0.85;
+      const col = COLORS[Math.floor(Math.random() * COLORS.length)];
       return {
         x: Math.random() * W,
         y: Math.random() * H,
-        r: 0.5 + z * 1.15,
+        r: 0.55 + z * 1.25,
         z,
-        vx: (Math.random() - 0.5) * 0.06 * z,
-        vy: -0.025 - Math.random() * 0.055 * z,
+        vx: (Math.random() - 0.5) * 0.08 * z,
+        vy: -0.03 - Math.random() * 0.07 * z,
         phase: Math.random() * Math.PI * 2,
         speed: 0.008 + Math.random() * 0.018,
-        col: COLORS[Math.floor(Math.random() * COLORS.length)]
+        col
       };
     });
   }
@@ -52,12 +53,12 @@
   function spawnMeteor() {
     if (meteors.length >= 2) return;
     meteors.push({
-      x: Math.random() * W * 0.8 + W * 0.15,
-      y: Math.random() * H * 0.32,
-      vx: -4.8 - Math.random() * 3.0,
-      vy: 2.2 + Math.random() * 1.8,
+      x: Math.random() * W * 0.85 + W * 0.1,
+      y: Math.random() * H * 0.35,
+      vx: -4.2 - Math.random() * 3.2,
+      vy: 2.1 + Math.random() * 1.8,
       life: 0,
-      maxLife: 36 + Math.random() * 20
+      maxLife: 34 + Math.random() * 22
     });
   }
 
@@ -66,6 +67,8 @@
     if (!active || document.hidden) { rafId = null; return; }
     tick++;
     ctx.clearRect(0, 0, W, H);
+
+    // Smooth parallax easing
     mouse.cx += (mouse.tx - mouse.cx) * 0.04;
     mouse.cy += (mouse.ty - mouse.cy) * 0.04;
 
@@ -74,43 +77,50 @@
 
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      s.x += s.vx; s.y += s.vy;
+      s.x += s.vx;
+      s.y += s.vy;
       if (s.x < -10) s.x = W + 10;
       if (s.x > W + 10) s.x = -10;
       if (s.y < -10) s.y = H + 10;
       if (s.y > H + 10) s.y = -10;
       s.phase += s.speed;
 
-      const px = s.x + mouse.cx * s.z * 16;
-      const py = s.y + mouse.cy * s.z * 12;
-      const alpha = (0.24 + 0.62 * (0.5 + 0.5 * Math.sin(s.phase))) * (isLight ? 0.45 : 1);
-      const [r, g, b] = isLight ? [14, 165, 233] : s.col;
+      const px = s.x + mouse.cx * s.z * 18;
+      const py = s.y + mouse.cy * s.z * 14;
+      const alpha = (0.28 + 0.58 * (0.5 + 0.5 * Math.sin(s.phase))) * (isLight ? 0.55 : 1);
 
+      const [r, g, b] = isLight ? [13, 148, 136] : s.col;
       ctx.beginPath();
       ctx.arc(px, py, s.r, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
       ctx.fill();
 
-      if (s.r > 1.35 && !isLight) {
+      // Subtle starlight halo for brighter stars
+      if (s.r > 1.45 && !isLight) {
         ctx.beginPath();
         ctx.arc(px, py, s.r * 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${r},${g},${b},${(alpha * 0.16).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${r},${g},${b},${(alpha * 0.14).toFixed(3)})`;
         ctx.fill();
       }
 
-      const dx = px - mouse.x, dy = py - mouse.y;
-      if (dx * dx + dy * dy < 170 * 170) near.push({ x: px, y: py });
+      // Collect stars near cursor for gentle constellation links
+      const dx = px - mouse.x;
+      const dy = py - mouse.y;
+      const dist2 = dx * dx + dy * dy;
+      if (dist2 < 175 * 175) near.push({ x: px, y: py, d: Math.sqrt(dist2) });
     }
 
-    // Sci-fi cyan constellation web around cursor
-    if (near.length > 1 && near.length <= 15) {
-      ctx.lineWidth = 0.75;
+    // Draw subtle constellation lines around pointer
+    if (near.length > 1 && near.length <= 16) {
+      ctx.lineWidth = 0.7;
       for (let i = 0; i < near.length; i++) {
         for (let j = i + 1; j < near.length; j++) {
-          const d = Math.hypot(near[i].x - near[j].x, near[i].y - near[j].y);
+          const dx = near[i].x - near[j].x;
+          const dy = near[i].y - near[j].y;
+          const d = Math.hypot(dx, dy);
           if (d < 120) {
-            const a = (1 - d / 120) * (isLight ? 0.16 : 0.28);
-            ctx.strokeStyle = `rgba(56, 189, 248, ${a.toFixed(3)})`;
+            const a = (1 - d / 120) * (isLight ? 0.14 : 0.22);
+            ctx.strokeStyle = `rgba(45, 212, 191, ${a.toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(near[i].x, near[i].y);
             ctx.lineTo(near[j].x, near[j].y);
@@ -120,19 +130,21 @@
       }
     }
 
-    // Crisp shooting star streak
-    if (!isLight && tick % 340 === 0 && Math.random() < 0.7) spawnMeteor();
+    // Rare gentle shooting star in dark mode
+    if (!isLight && tick % 420 === 0 && Math.random() < 0.65) spawnMeteor();
     for (let i = meteors.length - 1; i >= 0; i--) {
       const m = meteors[i];
-      m.x += m.vx; m.y += m.vy; m.life++;
+      m.x += m.vx;
+      m.y += m.vy;
+      m.life++;
       const prog = m.life / m.maxLife;
-      const alpha = Math.sin(prog * Math.PI) * 0.78;
+      const alpha = Math.sin(prog * Math.PI) * 0.7;
       const grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 11, m.y - m.vy * 11);
-      grad.addColorStop(0, `rgba(240, 249, 255, ${alpha.toFixed(3)})`);
-      grad.addColorStop(0.4, `rgba(56, 189, 248, ${(alpha * 0.55).toFixed(3)})`);
-      grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+      grad.addColorStop(0, `rgba(226, 248, 255, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.4, `rgba(45, 212, 191, ${(alpha * 0.5).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(45, 212, 191, 0)");
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(m.x, m.y);
       ctx.lineTo(m.x - m.vx * 11, m.y - m.vy * 11);
@@ -152,12 +164,13 @@
     active = !!on;
     document.body.classList.toggle("stars-off", !active);
     const btn = document.getElementById("stars-btn");
-    if (btn) btn.textContent = active ? "✦ 星空" : "無星空";
+    if (btn) btn.textContent = active ? "✦ 星空開" : "✦ 星空關";
     try { localStorage.setItem("bionova-stars", active ? "1" : "0"); } catch (e) {}
     if (active) start();
     else if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   }
 
+  // Magnetic cursor spotlight tracking for cards + parallax for starfield
   window.addEventListener("pointermove", e => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
@@ -173,7 +186,11 @@
     }
   }, { passive: true });
 
-  window.addEventListener("pointerleave", () => { mouse.x = -9999; mouse.y = -9999; }, { passive: true });
+  window.addEventListener("pointerleave", () => {
+    mouse.x = -9999;
+    mouse.y = -9999;
+  }, { passive: true });
+
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && active) start(); });
 
