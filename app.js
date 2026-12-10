@@ -98,8 +98,14 @@ function moveNavInd() {
   const cur = nav.querySelector('a[aria-current="page"]');
   if (!cur) { ind.style.opacity = "0"; return; }
   ind.style.opacity = "1";
-  ind.style.height = Math.max(20, cur.offsetHeight - 10) + "px";
-  ind.style.transform = `translateY(${cur.offsetTop + 5}px)`;
+  ind.style.width = cur.offsetWidth + "px";
+  ind.style.transform = `translateX(${cur.offsetLeft}px)`;
+}
+
+function syncCatHighlight() {
+  $$("#stat-cat-menu .cat-item").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.quickMethod === formState.method);
+  });
 }
 
 function enterView(v) {
@@ -163,7 +169,7 @@ const aiReady = () => !!aiProvider();
 function aiRefreshBadge() {
   const p = aiProvider(), dot = $("#ai-dot"), lab = $("#ai-label");
   if (dot) dot.classList.toggle("on", !!p);
-  if (lab) lab.textContent = p ? `AI：${PROVIDERS[p].name}` : "連接我的 AI";
+  if (lab) lab.textContent = p ? `${PROVIDERS[p].name}` : "連接 AI";
 }
 
 class OwnAIError extends Error { constructor(msg, code) { super(msg); this.own = true; this.code = code; } }
@@ -453,6 +459,79 @@ function refreshData() {
   if (EDIT) return;
   $("#preview").innerHTML = `<table class="apa"><thead><tr><th class="num">#</th>${names.map(n => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>${show.map((r, i) => `<tr data-rid="${esc(r.__id)}"><td class="num rowno">${i + 1}<button class="delrow" type="button" data-delrow="${esc(r.__id)}" aria-label="刪除第 ${i + 1} 列">×</button></td>${names.map(n => { const v = r[n], m = isMiss(v) || (varType(n) === "num" && !isFinite(+v)), o = outSet.has(i + "|" + n); return `<td class="ed ${m ? "cell-miss" : o ? "cell-out" : ""}${varType(n) === "num" ? " num" : ""}" data-col="${esc(n)}">${m ? (isMiss(v) ? "缺失" : esc(v)) : esc(v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>${N > lim ? `<div style="padding:10px"><button class="btn ghost sm" type="button" id="more-rows">再顯示 200 列（共 ${N} 列）</button></div>` : ""}`;
   $("#preview-note").textContent = "點擊任意儲存格即可編輯；黃色標記缺失，紅色標記極端值";
+  renderDataAutoFix(dup);
+}
+
+/* ------------------------------------------------------------------ Smart Data Self-Correction Scanner */
+let DATA_FIXES = [];
+function scanDataAutoFixes(dupCount) {
+  const fixes = [];
+  const names = S.vars.map(v => v.name);
+  // 1. Sentinel missing codes (-99, -999, 999, 9999)
+  const sentinels = ["-99", "-999", "999", "9999"];
+  const hitCodes = new Set();
+  S.rows.forEach(r => names.forEach(n => {
+    const val = String(r[n] ?? "").trim();
+    if (sentinels.includes(val) && !S.missCodes.has(val)) hitCodes.add(val);
+  }));
+  if (hitCodes.size) {
+    const list = [...hitCodes];
+    fixes.push({ id: "fix-miss", kind: "miss", codes: list, msg: `偵測到疑似缺失值代碼「${list.join("、")}」（若不處理會嚴重扭曲平均數與標準差）`, btn: `設為缺失值` });
+  }
+  // 2. Duplicate rows
+  if (dupCount > 0) {
+    fixes.push({ id: "fix-dup", kind: "dedupe", msg: `偵測到 ${dupCount} 列完全重複的受試者資料`, btn: `移除重複列` });
+  }
+  // 3. ID-like columns misclassified as numeric
+  S.vars.filter(v => v.type === "num" && /(id|編號|學號|code|序號)$/i.test(v.name)).forEach(v => {
+    fixes.push({ id: "fix-id-" + v.name, kind: "type-cat", v: v.name, msg: `「${v.name}」像是受試者編號卻被判為數值變數`, btn: `改為類別型態` });
+  });
+  // 4. Negative-correlation reverse-scored Likert scale items (same prefix + digit, e.g. 依從性1..4)
+  const groups = {};
+  S.vars.filter(v => v.type === "num" && !v.name.endsWith("_反向")).forEach(v => {
+    const m = v.name.match(/^(.+?)(\d+)$/);
+    if (m) { (groups[m[1]] = groups[m[1]] || []).push(v.name); }
+  });
+  Object.entries(groups).forEach(([prefix, items]) => {
+    if (items.length < 3) return;
+    const rows = cases(items);
+    if (rows.length < 8) return;
+    const mat = items.map(it => rows.map(r => +r[it]));
+    const tot = rows.map((_, i) => sum(mat.map(c => c[i])));
+    items.forEach((it, j) => {
+      if (S.vars.some(v => v.name === it + "_反向")) return;
+      const rest = tot.map((t, i) => t - mat[j][i]);
+      const r = pearson(mat[j], rest);
+      if (isFinite(r) && r < -0.05) {
+        fixes.push({ id: "fix-rev-" + it, kind: "reverse", v: it, lo: Math.min(...mat[j]), hi: Math.max(...mat[j]), msg: `量表題項「${it}」與同量表其餘題呈負相關（r = ${fr(r)}），高度疑似未處理之反向題`, btn: `自動反向計分` });
+      }
+    });
+  });
+  return fixes;
+}
+
+function renderDataAutoFix(dupCount) {
+  const box = $("#autofix-panel");
+  if (!box) return;
+  DATA_FIXES = scanDataAutoFixes(dupCount);
+  if (!DATA_FIXES.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="cat-kicker">✦ SELF-CORRECTION ENGINE</span><h2>偵測到 ${DATA_FIXES.length} 項潛在資料問題（可自動糾錯）</h2></div><button class="btn sm" type="button" id="autofix-all">✦ 一鍵全部自動糾錯</button></div>
+    <div class="autofix-list">${DATA_FIXES.map((f, i) => `<div class="autofix-item"><span>${esc(f.msg)}</span><button class="btn ghost sm" type="button" data-datafix="${i}">${esc(f.btn)}</button></div>`).join("")}</div>`;
+}
+
+function runDataFix(f) {
+  if (!f) return;
+  if (f.kind === "miss") {
+    const merged = [...new Set([...S.missCodes, ...f.codes])];
+    doOp({ t: "miss", codes: merged });
+  } else if (f.kind === "dedupe") {
+    doOp({ t: "dedupe" });
+  } else if (f.kind === "type-cat") {
+    doOp({ t: "type", v: f.v, to: "cat" });
+  } else if (f.kind === "reverse") {
+    doOp({ t: "reverse", v: f.v, nn: f.v + "_反向", lo: f.lo, hi: f.hi });
+  }
 }
 
 $("#preview").addEventListener("click", e => {
@@ -661,24 +740,85 @@ function renderForm() {
       const facs = p.factors && p.factors.length ? p.factors : [{ name: "因素1", items: [] }];
       return `<div class="stack"><span class="hint" style="font-weight:500">${f.label}</span>${facs.map((fc, i) => `<div class="fac"><div class="row"><input type="text" id="fac-name-${i}" value="${esc(fc.name)}" style="flex:1 1 120px">${facs.length > 1 ? `<button class="btn quiet sm" type="button" data-delfac="${i}">移除</button>` : ""}</div>${multiList("fac-items-" + i, fc.items || [], "num")}</div>`).join("")}${facs.length < 6 ? `<button class="btn ghost sm" type="button" id="add-fac">+ 增加因素</button>` : ""}</div>`;
     }
+    if (f.input === "number") {
+      const val = p[f.k] != null && p[f.k] !== "" ? p[f.k] : (f.def ?? 0);
+      return `<label class="f" for="f-${f.k}">${f.label}<input type="number" step="any" id="f-${f.k}" value="${esc(val)}"></label>`;
+    }
     return f.multi
       ? `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint" style="font-weight:500">${f.label}</span>${multiList("f-" + f.k, p[f.k] || [], f.type)}</div>`
       : `<label class="f" for="f-${f.k}">${f.label}<select id="f-${f.k}">${varOptions(f.type, p[f.k], f.optional ? "（不使用）" : undefined)}</select></label>`;
   }).join("");
+  syncCatHighlight();
 }
 function readForm() {
   const m = METHODS[formState.method], p = {};
   m.fields.forEach(f => {
     if (f.factors) p.factors = $$("#m-fields .fac").map((el, i) => ({ name: ($("#fac-name-" + i).value || "").trim() || `因素${i + 1}`, items: $$(`#fac-items-${i} input:checked`).map(x => x.value) }));
+    else if (f.input === "number") p[f.k] = $("#f-" + f.k)?.value ?? f.def ?? 0;
     else p[f.k] = f.multi ? $$(`#f-${f.k} input:checked`).map(i => i.value) : $("#f-" + f.k).value;
   });
   return p;
 }
-$("#m-method").addEventListener("change", e => { const old = readForm(); formState = { method: e.target.value, p: old }; renderForm(); $("#m-err").hidden = true; });
+
+function smartParamsFor(method) {
+  const ns = numVars(), cs = catVars();
+  const has = n => S.vars.some(v => v.name === n);
+  const twoCats = cs.filter(c => levels(c).length === 2);
+  const multiCats = cs.filter(c => levels(c).length >= 3 && levels(c).length <= 8);
+  const bio = has("基準期HbA1c");
+  switch (method) {
+    case "desc": return { vars: bio ? ["療程組別", "年齡", "BMI", "基準期HbA1c", "第8週HbA1c"] : S.vars.slice(0, 5).map(v => v.name) };
+    case "onesamp": return { y: bio ? "第8週HbA1c" : ns[0] || "", mu: bio ? 7.0 : 0 };
+    case "ttest": return { y: bio ? "第8週HbA1c" : ns[0] || "", g: twoCats[0] || cs[0] || "" };
+    case "paired": return { x1: bio ? "基準期HbA1c" : ns[0] || "", x2: bio ? "第8週HbA1c" : ns[1] || "" };
+    case "anova": return { y: bio ? "第8週HbA1c" : ns[0] || "", g: multiCats[0] || cs[0] || "" };
+    case "twoway": return { y: bio ? "第8週HbA1c" : ns[0] || "", a: multiCats[0] || cs[0] || "", b: twoCats[0] || cs[1] || "" };
+    case "ancova": return { y: bio ? "第8週HbA1c" : ns[1] || ns[0] || "", g: multiCats[0] || cs[0] || "", covs: bio ? ["基準期HbA1c"] : ns.slice(0, 1) };
+    case "rm": return bio ? { times: ["基準期HbA1c", "第8週HbA1c", "第16週HbA1c"], g: "療程組別", id: "受試者ID" } : { times: ns.slice(0, 3), g: cs[0] || "", id: "" };
+    case "km": return bio ? { time: "追蹤月數", event: "事件發生", g: "療程組別" } : { time: ns[0] || "", event: twoCats[0] || ns[1] || "", g: cs[0] || "" };
+    case "roc": return bio ? { score: "第8週HbA1c", y: "血糖達標" } : { score: ns[0] || "", y: twoCats[0] || cs[0] || "" };
+    case "chisq": return bio ? { a: "療程組別", b: "血糖達標" } : { a: cs[0] || "", b: cs[1] || "" };
+    case "mcnemar": return bio ? { a: "前測達標", b: "血糖達標" } : { a: twoCats[0] || cs[0] || "", b: twoCats[1] || cs[1] || "" };
+    case "corr": return bio ? { x: "基準期HbA1c", y: "第8週HbA1c" } : { x: ns[0] || "", y: ns[1] || "" };
+    case "linreg": return bio ? { y: "第8週HbA1c", preds: ["年齡", "BMI", "基準期HbA1c", "療程組別"] } : { y: ns[0] || "", preds: ns.slice(1, 3) };
+    case "logreg": return bio ? { y: "血糖達標", preds: ["年齡", "BMI", "療程組別"] } : { y: twoCats[0] || cs[0] || "", preds: ns.slice(0, 2) };
+    case "reliab": return bio ? { items: ["依從性1", "依從性2", "依從性3", "依從性4"] } : { items: ns.slice(-4) };
+    case "cfa": return bio ? { factors: [{ name: "耐受度", items: ["耐受度1", "耐受度2", "耐受度3"] }] } : { factors: [{ name: "因素1", items: ns.slice(-3) }] };
+    default: return {};
+  }
+}
+
+let PENDING_RECOVERY = null;
+function suggestMethodAutoFix(method, p) {
+  const box = $("#m-autofix"); if (!box) return;
+  PENDING_RECOVERY = null; box.hidden = true; box.innerHTML = "";
+  if (method === "ttest" && p.g && levels(p.g).length > 2) {
+    PENDING_RECOVERY = { m: "anova", p: { y: p.y, g: p.g } };
+    box.innerHTML = `<div class="autofix-card-bar"><span class="small">偵測到「${esc(p.g)}」有 ${levels(p.g).length} 組（超過 2 組）</span><button class="btn sm" type="button" id="m-recover-go">✦ 智慧糾錯：自動改用「單因子 ANOVA」並執行</button></div>`;
+    box.hidden = false;
+  } else if (method === "anova" && p.g && levels(p.g).length === 2) {
+    PENDING_RECOVERY = { m: "ttest", p: { y: p.y, g: p.g } };
+    box.innerHTML = `<div class="autofix-card-bar"><span class="small">「${esc(p.g)}」僅有 2 組，使用 Welch t 檢定更直接</span><button class="btn sm" type="button" id="m-recover-go">✦ 智慧糾錯：改用「獨立樣本 t 檢定」並執行</button></div>`;
+    box.hidden = false;
+  } else if (method === "mcnemar" && p.a && p.b && (levels(p.a).length > 2 || levels(p.b).length > 2)) {
+    PENDING_RECOVERY = { m: "chisq", p: { a: p.a, b: p.b } };
+    box.innerHTML = `<div class="autofix-card-bar"><span class="small">類別超過 2 類，改用一般卡方獨立性檢定</span><button class="btn sm" type="button" id="m-recover-go">✦ 智慧糾錯：改用「卡方檢定」並執行</button></div>`;
+    box.hidden = false;
+  } else if (method === "paired" && p.x1 && p.x1 === p.x2) {
+    const other = numVars().find(v => v !== p.x1);
+    if (other) {
+      PENDING_RECOVERY = { m: "paired", p: { x1: p.x1, x2: other } };
+      box.innerHTML = `<div class="autofix-card-bar"><span class="small">兩次測量選了相同欄位</span><button class="btn sm" type="button" id="m-recover-go">✦ 自動配對「${esc(p.x1)} → ${esc(other)}」並執行</button></div>`;
+      box.hidden = false;
+    }
+  }
+}
+
+$("#m-method").addEventListener("change", e => { formState = { method: e.target.value, p: smartParamsFor(e.target.value) }; renderForm(); $("#m-err").hidden = true; $("#m-autofix").hidden = true; });
 $("#m-run").addEventListener("click", () => {
-  formState.p = readForm(); const err = $("#m-err");
-  try { runAnalysis(formState.method, formState.p); err.hidden = true; $("#results").scrollIntoView({ behavior: RMOT() ? "auto" : "smooth", block: "start" }); }
-  catch (x) { err.textContent = x.message; err.hidden = false; }
+  formState.p = readForm(); const err = $("#m-err"), af = $("#m-autofix");
+  try { runAnalysis(formState.method, formState.p); err.hidden = true; if (af) af.hidden = true; $("#results").scrollIntoView({ behavior: RMOT() ? "auto" : "smooth", block: "start" }); }
+  catch (x) { err.textContent = x.message; err.hidden = false; suggestMethodAutoFix(formState.method, formState.p); }
 });
 
 function runAnalysis(method, params, quiet) {
@@ -717,13 +857,16 @@ function renderResult(r) {
       <div><span class="rid">#${String(r.id).padStart(2, "0")} · ${r.time}</span><h2>${esc(r.title)}</h2></div>
       <div class="row">
         <span class="meta">n = ${r.n}${r.excluded > 0 ? `（排除 ${r.excluded} 筆缺失）` : ""}</span>
-        <button class="btn ghost sm" type="button" data-addrep="${r.id}">加入專案報告</button>
-        <button class="btn ghost sm" type="button" data-copy-word="${r.id}">複製到 Word</button>
+        <button class="btn ghost sm" type="button" data-addrep="${r.id}">加入報告</button>
+        <button class="btn ghost sm" type="button" data-copy-word="${r.id}">Word</button>
+        <button class="btn ghost sm" type="button" data-dl-tex="${r.id}">LaTeX</button>
+        <button class="btn ghost sm" type="button" data-dl-md="${r.id}">MD</button>
         <button class="btn quiet sm" type="button" data-remove="${r.id}">移除</button>
       </div>
     </div>
     <div class="rbody">
       <p class="headline">${r.headline}</p>
+      ${r.fixes && r.fixes.length ? `<div class="autofix-card-bar">${r.fixes.map((fxItem, idx) => `<button class="btn sm" type="button" data-resfix="${r.id}:${idx}">${esc(fxItem.label)}</button>`).join("")}</div>` : ""}
       <section><div class="sec-title">前提假設與資料診斷</div><ul class="checks">${r.checks.map(c => `<li><span class="pill ${c.s}">${pillTxt[c.s]}</span><span><b>${c.name}</b>：${c.text}</span></li>`).join("")}</ul></section>
       <div class="res-grid"><div class="stack">${r.tables.join("")}</div><div class="stack">${r.charts.join("")}</div></div>
       ${r.charts.length ? axisPanel(r) : ""}
@@ -865,11 +1008,93 @@ function dataAoa() { const names = S.vars.map(v => v.name); return [names, ...S.
 function xlsxBytes(wb) { return XLSX.write(wb, { bookType: "xlsx", type: "array" }); }
 
 $("#dl-csv").addEventListener("click", () => saveFile("data.csv", "\uFEFF" + toCSV(), "text/csv;charset=utf-8"));
+$("#dl-tsv").addEventListener("click", () => {
+  const names = S.vars.map(v => v.name);
+  const tsv = [names.join("\t"), ...S.rows.map(r => names.map(n => (isMiss(r[n]) ? "" : String(r[n] ?? "").replace(/\t/g, " "))).join("\t"))].join("\n");
+  saveFile(`bionova_data_${today()}.tsv`, "\uFEFF" + tsv, "text/tab-separated-values;charset=utf-8");
+});
+$("#dl-data-json").addEventListener("click", () => {
+  const names = S.vars.map(v => v.name);
+  const objs = S.rows.map(r => Object.fromEntries(names.map(n => [n, isMiss(r[n]) ? null : (varType(n) === "num" && isFinite(+r[n]) ? +r[n] : r[n])])));
+  saveFile(`bionova_data_${today()}.json`, JSON.stringify({ source: S.source, date: today(), fingerprint: fingerprint(), rows: objs }, null, 2), "application/json");
+});
 $("#copy-csv").addEventListener("click", e => copyText(toCSV(), e.currentTarget));
 $("#dl-data-xlsx").addEventListener("click", () => {
   if (typeof XLSX === "undefined") { toast("Excel 元件未載入，請改下載 CSV"); return; }
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dataAoa()), "資料");
   saveFile(`bionova_data_${today()}.xlsx`, xlsxBytes(wb));
+});
+
+/* ---- Multi-Format Result Exporters: Word (.doc), LaTeX (.tex), Markdown (.md), JSON, PDF Print ---- */
+function htmlTableToMD(tblEl) {
+  const cap = tblEl.querySelector("caption")?.innerText?.trim();
+  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => td.innerText.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
+  if (!rows.length) return "";
+  const lines = [];
+  if (cap) lines.push(`#### ${cap}\n`);
+  lines.push("| " + rows[0].join(" | ") + " |");
+  lines.push("| " + rows[0].map(() => "---").join(" | ") + " |");
+  rows.slice(1).forEach(r => lines.push("| " + r.join(" | ") + " |"));
+  return lines.join("\n");
+}
+function texEsc(s) { return String(s).replace(/\\/g, "\\textbackslash{}").replace(/([%&#_{}$])/g, "\\$1").replace(/~/g, "\\textasciitilde{}"); }
+function htmlTableToLaTeX(tblEl) {
+  const cap = tblEl.querySelector("caption")?.innerText?.trim() || "Statistical Results";
+  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => texEsc(td.innerText.replace(/\s+/g, " ").trim())));
+  if (!rows.length) return "";
+  const cols = rows[0].length, align = "l" + "r".repeat(Math.max(0, cols - 1));
+  return `\\begin{table}[htbp]\n\\centering\n\\caption{${texEsc(cap)}}\n\\begin{tabular}{${align}}\n\\toprule\n${rows[0].join(" & ")} \\\\\n\\midrule\n${rows.slice(1).map(r => r.join(" & ") + " \\\\").join("\n")}\n\\bottomrule\n\\end{tabular}\n\\end{table}`;
+}
+function resultToMD(r) {
+  const art = $("#res-" + r.id);
+  const tbs = art ? [...art.querySelectorAll("table.apa")].map(htmlTableToMD).join("\n\n") : "";
+  const apa = art ? $("#apa-" + r.id).innerText : r.apa.replace(/<[^>]+>/g, "");
+  return `## ${r.title}\n\n> ${art ? art.querySelector(".headline").innerText : r.headline}\n\n${tbs}\n\n**APA 報告文字**：${apa}\n\n**假設檢查**：\n${r.checks.map(c => `- [${pillTxt[c.s]}] **${c.name}**：${c.text.replace(/<[^>]+>/g, "")}`).join("\n")}\n`;
+}
+function resultToLaTeX(r) {
+  const art = $("#res-" + r.id);
+  const tbs = art ? [...art.querySelectorAll("table.apa")].map(htmlTableToLaTeX).join("\n\n") : "";
+  const apa = art ? $("#apa-" + r.id).innerText : r.apa.replace(/<[^>]+>/g, "");
+  return `% === ${r.title} ===\n\\section*{${texEsc(r.title)}}\n${tbs}\n\n\\noindent\\textbf{APA 報告文字：} ${texEsc(apa)}\n`;
+}
+
+$("#dl-word").addEventListener("click", () => {
+  if (!S.results.length) { toast("尚無分析結果"); return; }
+  const body = `<h1>BioNova 生物統計分析報告</h1><p>日期：${today()}｜資料：${esc(S.source)}（N = ${S.rows.length}）｜指紋：${fingerprint()}</p>` +
+    [...S.results].reverse().map(r => resultFragment(r, false)).join("");
+  const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>BioNova Report</title><style>body{font-family:'Times New Roman','PMingLiU',serif;font-size:12pt;line-height:1.6}table{border-collapse:collapse;width:100%}</style></head><body>${body}</body></html>`;
+  saveFile(`BioNova_分析報告_${today()}.doc`, "\uFEFF" + doc, "application/msword;charset=utf-8");
+});
+$("#dl-latex").addEventListener("click", () => {
+  if (!S.results.length) { toast("尚無分析結果"); return; }
+  const tex = `% BioNova Statistical Observatory LaTeX Export (requires \\usepackage{booktabs})\n% Date: ${today()} | Source: ${S.source} | Fingerprint: ${fingerprint()}\n\n` +
+    [...S.results].reverse().map(resultToLaTeX).join("\n\n");
+  saveFile(`BioNova_表格_${today()}.tex`, tex, "application/x-tex;charset=utf-8");
+});
+$("#dl-md").addEventListener("click", () => {
+  if (!S.results.length) { toast("尚無分析結果"); return; }
+  const md = `# BioNova 生物統計分析報告\n\n- 產生日期：${today()}\n- 資料來源：${S.source}（N = ${S.rows.length}）\n- 資料指紋：\`${fingerprint()}\`\n\n` +
+    [...S.results].reverse().map(resultToMD).join("\n---\n\n");
+  saveFile(`BioNova_報告_${today()}.md`, md, "text/markdown;charset=utf-8");
+});
+$("#dl-json").addEventListener("click", () => {
+  if (!S.results.length) { toast("尚無分析結果"); return; }
+  const payload = {
+    tool: "BioNova Statistical Observatory", version: VERSION, date: today(),
+    source: S.source, n_rows: S.rows.length, fingerprint: fingerprint(),
+    results: [...S.results].reverse().map(r => ({
+      id: r.id, method: r.method, title: r.title, n: r.n,
+      headline: r.headline.replace(/<[^>]+>/g, ""),
+      apa: r.apa.replace(/<[^>]+>/g, ""),
+      checks: r.checks.map(c => ({ status: c.s, name: c.name, text: c.text.replace(/<[^>]+>/g, "") })),
+      code: r.code
+    }))
+  };
+  saveFile(`BioNova_結果_${today()}.json`, JSON.stringify(payload, null, 2), "application/json");
+});
+$("#dl-pdf").addEventListener("click", () => {
+  if (!S.results.length) { toast("尚無分析結果可列印"); return; }
+  window.print();
 });
 $("#dl-xlsx").addEventListener("click", () => {
   if (typeof XLSX === "undefined") { toast("Excel 元件未載入"); return; }
@@ -1174,17 +1399,112 @@ document.addEventListener("click", async e => {
     return;
   }
 
-  // PNG / SVG Figure Download
+  // PNG / SVG / JPG / WebP Figure Download
   if (b.dataset.figdl) {
     const figEl = b.closest("figure"), svg = figEl && figEl.querySelector("svg.chart"); if (!svg) return;
     const art = b.closest("article.result"), r = art && S.results.find(x => "res-" + x.id === art.id);
     const idx = art ? [...art.querySelectorAll("figure")].indexOf(figEl) + 1 : 1;
     const base = ((r ? r.title : "BioNova_檢定力曲線").replace(/[\\/:*?"<>|]/g, "_").slice(0, 42)) + `_圖${idx}`;
-    const str = exportSVG(svg);
-    if (b.dataset.figdl === "svg") { saveFile(base + ".svg", str, "image/svg+xml;charset=utf-8"); return; }
+    const str = exportSVG(svg), fmt = b.dataset.figdl;
+    if (fmt === "svg") { saveFile(base + ".svg", str, "image/svg+xml;charset=utf-8"); return; }
     const vb = svg.viewBox.baseVal;
-    try { saveFile(base + ".png", await svgToPng(str, vb.width, vb.height, CHART.scale), "image/png"); }
-    catch (x) { toast("無法轉為 PNG，請改下載 SVG"); }
+    const mimeMap = { png: ["image/png", false], jpg: ["image/jpeg", true], webp: ["image/webp", false] };
+    const [mime, fillBg] = mimeMap[fmt] || ["image/png", false];
+    try { saveFile(`${base}.${fmt}`, await svgToRaster(str, vb.width, vb.height, CHART.scale, mime, fillBg), mime); }
+    catch (x) { toast(`無法轉為 ${fmt.toUpperCase()}，請改下載 SVG`); }
+    return;
+  }
+
+  // Per-card LaTeX / Markdown quick export
+  if (b.dataset.dlTex) { const r = S.results.find(x => x.id === +b.dataset.dlTex); if (r) saveFile(`BioNova_${r.method}_${today()}.tex`, resultToLaTeX(r), "application/x-tex;charset=utf-8"); return; }
+  if (b.dataset.dlMd) { const r = S.results.find(x => x.id === +b.dataset.dlMd); if (r) saveFile(`BioNova_${r.method}_${today()}.md`, resultToMD(r), "text/markdown;charset=utf-8"); return; }
+
+  // Data Auto-Fix triggers
+  if (b.id === "autofix-all") {
+    const list = [...DATA_FIXES];
+    list.forEach(runDataFix);
+    toast(`✦ 已自動完成 ${list.length} 項資料糾錯`);
+    return;
+  }
+  if (b.dataset.datafix != null) {
+    const f = DATA_FIXES[+b.dataset.datafix];
+    if (f) { runDataFix(f); toast("✦ 已完成資料自動糾錯"); }
+    return;
+  }
+
+  // Analysis Error Recovery trigger
+  if (b.id === "m-recover-go" && PENDING_RECOVERY) {
+    const rec = PENDING_RECOVERY; PENDING_RECOVERY = null;
+    formState = { method: rec.m, p: rec.p }; renderForm();
+    $("#m-err").hidden = true; $("#m-autofix").hidden = true;
+    try { runAnalysis(rec.m, rec.p); toast(`✦ 已智慧糾錯並執行「${METHODS[rec.m].name}」`); }
+    catch (x) { $("#m-err").textContent = x.message; $("#m-err").hidden = false; }
+    return;
+  }
+
+  // In-Card Auto-Fix triggers (reverse-score & re-run, drop collinear predictor & re-run)
+  if (b.dataset.resfix) {
+    const [rid, idx] = b.dataset.resfix.split(":").map(Number);
+    const r = S.results.find(x => x.id === rid), fxItem = r && r.fixes && r.fixes[idx];
+    if (!fxItem) return;
+    if (fxItem.kind === "reverse-rerun") {
+      const newItems = [...(r.params.items || [])];
+      fxItem.items.forEach(item => {
+        const nn = item + "_反向";
+        if (!S.vars.some(v => v.name === nn)) {
+          const a = cases([item]).map(row => +row[item]);
+          doOp({ t: "reverse", v: item, nn, lo: Math.min(...a), hi: Math.max(...a) });
+        }
+        const pos = newItems.indexOf(item);
+        if (pos >= 0) newItems[pos] = nn;
+      });
+      formState = { method: "reliab", p: { items: newItems } }; renderForm();
+      runAnalysis("reliab", { items: newItems });
+      toast("✦ 已自動反向計分並重跑信度分析！");
+    } else if (fxItem.kind === "drop-pred-rerun") {
+      const newPreds = (r.params.preds || []).filter(v => v !== fxItem.pred);
+      formState = { method: "linreg", p: { y: r.params.y, preds: newPreds } }; renderForm();
+      runAnalysis("linreg", { y: r.params.y, preds: newPreds });
+      toast(`✦ 已移除共線因子「${fxItem.pred}」並重跑迴歸！`);
+    }
+    return;
+  }
+
+  // Quick-select method from left floating biostatistics category rail
+  if (b.dataset.quickMethod) {
+    const m = b.dataset.quickMethod;
+    formState = { method: m, p: smartParamsFor(m) };
+    renderForm();
+    $("#m-err").hidden = true;
+    if ($("#m-autofix")) $("#m-autofix").hidden = true;
+    closeMobileRail();
+    if (currentView() !== "analyze") location.hash = "analyze";
+    const side = $(`section[data-view="analyze"] .sticky-side`);
+    if (side) {
+      side.classList.remove("pulse-hi");
+      void side.offsetWidth;
+      side.classList.add("pulse-hi");
+      setTimeout(() => side.classList.remove("pulse-hi"), 900);
+    }
+    toast(`已切換至：${METHODS[m].name}`);
+    return;
+  }
+
+  // Tiered Floating Mini-Advisor Actions
+  if (b.dataset.miniApply || b.dataset.miniRun) {
+    const m = b.dataset.miniApply || b.dataset.miniRun;
+    const p = smartParamsFor(m);
+    formState = { method: m, p };
+    renderForm();
+    $("#m-err").hidden = true;
+    if ($("#m-autofix")) $("#m-autofix").hidden = true;
+    if (currentView() !== "analyze") location.hash = "analyze";
+    if (b.dataset.miniRun) {
+      try { runAnalysis(m, p); $("#adv-mini").hidden = true; $("#adv-fab").setAttribute("aria-expanded", "false"); }
+      catch (x) { $("#m-err").textContent = x.message; $("#m-err").hidden = false; }
+    } else {
+      toast(`已帶入「${METHODS[m].name}」參數`);
+    }
     return;
   }
 
@@ -1204,6 +1524,62 @@ document.addEventListener("click", async e => {
     saveFile(`${p.name.replace(/[\\/:*?"<>|]/g, "_")}_報告.html`, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(p.name)}</title><style>${REPORT_CSS}</style></head><body>${body}</body></html>`, "text/html;charset=utf-8");
     return;
   }
+});
+
+/* ------------------------------------------------------------------ Floating Tiered Method Advisor Mini-Window */
+const MINI_SCENARIOS = {
+  compare: [
+    { tier: "best", badge: "🏆 最佳方法", m: "ancova", why: "控制基準期共變數（如基準期 HbA1c）後比較各組差異，消除起始不均並大幅提升統計檢定力。" },
+    { tier: "rec", badge: "✦ 推薦方法", m: "twoway", why: "同時納入兩個類別因子（如療程 × 性別），可檢驗是否存在交叉交互作用（Type III SS）。" },
+    { tier: "std", badge: "◎ 一般普通方法", m: "anova", why: "最經典的單因子組間平均比較（含 Welch ANOVA 與 Kruskal-Wallis 穩健備案）。" }
+  ],
+  longit: [
+    { tier: "best", badge: "🏆 最佳方法", m: "rm", why: "隨機截距線性混合模型（REML）可保留部分失訪個案並估計組別 × 時間交互軌跡，最符臨床試驗標準。" },
+    { tier: "rec", badge: "✦ 推薦方法", m: "mcnemar", why: "若結局為前後二元狀態（如治療前後是否達標），應採用 McNemar 配對檢定而非獨立卡方。" },
+    { tier: "std", badge: "◎ 一般普通方法", m: "paired", why: "經典前後測成對樣本 t 檢定（含 Wilcoxon 符號等級檢定），適合單一組別兩時間點比較。" }
+  ],
+  surv: [
+    { tier: "best", badge: "🏆 最佳方法", m: "km", why: "針對含「右設限」的追蹤時間資料，精確估計 Kaplan-Meier 存活曲線並以 Log-Rank 檢定組間差異。" },
+    { tier: "rec", badge: "✦ 推薦方法", m: "roc", why: "評估連續生物指標對二元臨床診斷的 AUC 鑑別力，並以 Youden 指數自動找出最佳臨床切點。" },
+    { tier: "std", badge: "◎ 一般普通方法", m: "chisq", why: "直接以 2×2 或 R×C 列聯表比較各組事件發生率（附 Fisher 精確檢定與勝算比 OR）。" }
+  ],
+  relate: [
+    { tier: "best", badge: "🏆 最佳方法", m: "linreg", why: "同時納入多項干擾與預測因子，自動虛擬編碼並檢查 VIF 共線性、異質變異與 Cook's D 影響點。" },
+    { tier: "rec", badge: "✦ 推薦方法", m: "logreg", why: "若結果為二元結局（達標／罹病），估計多因子校正勝算比（Adjusted OR）與森林圖。" },
+    { tier: "std", badge: "◎ 一般普通方法", m: "corr", why: "探索兩連續變數之線性（Pearson r）或單調等級（Spearman ρ）關聯強度。" }
+  ],
+  scale: [
+    { tier: "best", badge: "🏆 最佳方法", m: "cfa", why: "最大概似驗證性因素分析，同時產出 CFI/RMSEA/SRMR 適配度、McDonald's ω 與收斂區辨效度 AVE/HTMT。" },
+    { tier: "rec", badge: "✦ 推薦方法", m: "reliab", why: "計算 Cronbach's α 與 ω，並自動揪出負相關反向題提供一鍵反向計分糾錯。" },
+    { tier: "std", badge: "◎ 一般普通方法", m: "desc", why: "論文 Table 1 必備描述統計（平均、SD、中位數、IQR、偏態峰度與常態檢定）與單樣本檢定基礎。" }
+  ]
+};
+let MINI_SC = "compare";
+function renderMiniAdvisor() {
+  const body = $("#adv-mini-body"); if (!body) return;
+  const items = MINI_SCENARIOS[MINI_SC] || MINI_SCENARIOS.compare;
+  body.innerHTML = items.map(it => `<div class="tier-card tier-${it.tier}">
+    <div class="row" style="justify-content:space-between"><span class="tier-badge">${it.badge}</span></div>
+    <div class="tier-name">${METHODS[it.m].name}</div>
+    <p class="tier-why">${it.why}</p>
+    <div class="row" style="margin-top:2px">
+      <button class="btn sm" type="button" data-mini-run="${it.m}">✦ 直接執行</button>
+      <button class="btn ghost sm" type="button" data-mini-apply="${it.m}">只帶入參數</button>
+    </div>
+  </div>`).join("");
+}
+$("#adv-fab").addEventListener("click", () => {
+  const mini = $("#adv-mini"), open = mini.hidden;
+  mini.hidden = !open;
+  $("#adv-fab").setAttribute("aria-expanded", String(open));
+  if (open) renderMiniAdvisor();
+});
+$("#adv-mini-close").addEventListener("click", () => { $("#adv-mini").hidden = true; $("#adv-fab").setAttribute("aria-expanded", "false"); });
+$("#adv-mini-tabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sc]"); if (!b) return;
+  MINI_SC = b.dataset.sc;
+  $$("#adv-mini-tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  renderMiniAdvisor();
 });
 
 /* ------------------------------------------------------------------ Teach Mode & Bootstrap */

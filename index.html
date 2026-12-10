@@ -17,16 +17,16 @@
 
   <!-- Mobile Top Bar -->
   <div class="mobile-bar">
-    <button class="hdr-btn" id="mob-menu" type="button" aria-label="開啟導覽選單">☰ 選單</button>
-    <strong style="font-family:var(--f-display);letter-spacing:.03em">BioNova 生統工作站</strong>
+    <button class="hdr-btn" id="mob-menu" type="button" aria-label="開啟統計類別選單">☰ 統計分類</button>
+    <strong style="font-family:var(--f-display);font-style:italic;font-size:20px;letter-spacing:.03em">BioNova</strong>
     <button class="hdr-btn" id="mob-theme" type="button" aria-label="切換深淺色">☀</button>
   </div>
   <div class="mobile-overlay" id="mob-overlay"></div>
 
-  <div class="app-shell">
-    <!-- ==================== LEFT OBSERVATORY RAIL ==================== -->
-    <aside class="rail" id="rail" aria-label="主要導覽">
-      <a class="brand-card" href="#analyze" aria-label="BioNova 生物統計星圖工作站">
+  <!-- ==================== FLOATING TOP NAVIGATION DOCK ==================== -->
+  <header class="top-dock-wrap">
+    <div class="top-dock">
+      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計星圖工作站">
         <svg class="brand-crest" viewBox="0 0 42 42" aria-hidden="true">
           <defs>
             <linearGradient id="bn-grad" x1="0" y1="0" x2="1" y2="1">
@@ -44,43 +44,125 @@
         </svg>
         <div>
           <span class="brand-name">BioNova</span>
-          <span class="brand-sub">生物統計星圖工作站</span>
+          <span class="brand-sub">生物統計星圖</span>
         </div>
       </a>
 
-      <nav class="rail-nav" id="rail-nav" aria-label="分析工作流程">
+      <nav class="top-nav" id="rail-nav" aria-label="主要工作流程">
         <span class="nav-ind" id="nav-ind"></span>
-        <div class="nav-section-lbl">工作流程 Workflow</div>
-        <a href="#data"><span class="step-num">01</span><span>資料匯入與清理</span></a>
-        <a href="#advisor"><span class="step-num">02</span><span>統計方法顧問</span></a>
-        <a href="#analyze"><span class="step-num">03</span><span>統計分析與繪圖</span><span class="nav-badge" id="res-count" hidden>0</span></a>
-        <div class="nav-section-lbl">規劃與知識庫 Tools</div>
-        <a href="#power"><span class="step-num">04</span><span>樣本數與檢定力</span></a>
-        <a href="#guide"><span class="step-num">05</span><span>方法與軟體指南</span></a>
-        <a href="#log"><span class="step-num">06</span><span>分析紀錄與腳本</span></a>
-        <a href="#team"><span class="step-num">07</span><span>專案與團隊報告</span></a>
+        <a href="#data"><span class="step-num">01</span><span>資料</span></a>
+        <a href="#advisor"><span class="step-num">02</span><span>選方法</span></a>
+        <a href="#analyze"><span class="step-num">03</span><span>分析繪圖</span><span class="nav-badge" id="res-count" hidden>0</span></a>
+        <a href="#power"><span class="step-num">04</span><span>樣本數</span></a>
+        <a href="#guide"><span class="step-num">05</span><span>指南</span></a>
+        <a href="#log"><span class="step-num">06</span><span>紀錄</span></a>
+        <a href="#team"><span class="step-num">07</span><span>報告</span></a>
       </nav>
+
+      <div class="top-tools">
+        <label class="teach-pill" title="開啟或關閉統計教學解說">
+          <input type="checkbox" id="teach-mode" checked>
+          <span>教學</span>
+        </label>
+        <button class="hdr-btn" id="ai-open" type="button" title="設定個人 AI 金鑰">
+          <i class="ai-dot" id="ai-dot"></i>
+          <span id="ai-label">AI</span>
+        </button>
+        <button class="hdr-btn icon-pill" id="stars-btn" type="button" title="開啟或暫停星空粒子">✦ 星空開</button>
+        <button class="hdr-btn icon-pill" id="theme-btn" type="button" aria-label="切換深淺色主題">☀ 淺色</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- ==================== LEFT FLOATING BIOSTATISTICS CATEGORY RAIL ==================== -->
+    <aside class="cat-rail" id="rail" aria-label="生物統計方法分類選單">
+      <div class="cat-rail-head">
+        <span class="cat-kicker">✦ STAT CATALOG</span>
+        <span class="cat-title">統計方法星圖</span>
+      </div>
+
+      <div class="cat-groups" id="stat-cat-menu">
+        <div class="cat-group">
+          <div class="cat-group-lbl">探索與單樣本</div>
+          <button type="button" class="cat-item" data-quick-method="desc">
+            <span class="cat-dot"></span><span>描述統計（Table 1）</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="onesamp">
+            <span class="cat-dot"></span><span>單樣本 t 檢定（基準 μ₀）</span>
+          </button>
+        </div>
+
+        <div class="cat-group">
+          <div class="cat-group-lbl">組別與多因子比較</div>
+          <button type="button" class="cat-item" data-quick-method="ttest">
+            <span class="cat-dot"></span><span>獨立樣本 t 檢定</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="paired">
+            <span class="cat-dot"></span><span>成對樣本 t 檢定</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="anova">
+            <span class="cat-dot"></span><span>單因子 ANOVA / Welch</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="twoway">
+            <span class="cat-dot"></span><span>雙因子 ANOVA（交互作用）</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="ancova">
+            <span class="cat-dot"></span><span>共變數分析 ANCOVA</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="rm">
+            <span class="cat-dot"></span><span>重複測量與混合模型</span>
+          </button>
+        </div>
+
+        <div class="cat-group">
+          <div class="cat-group-lbl">臨床存活與診斷</div>
+          <button type="button" class="cat-item" data-quick-method="km">
+            <span class="cat-dot"></span><span>Kaplan-Meier 存活分析</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="roc">
+            <span class="cat-dot"></span><span>ROC 曲線與 AUC 切點</span>
+          </button>
+        </div>
+
+        <div class="cat-group">
+          <div class="cat-group-lbl">關聯與列聯表</div>
+          <button type="button" class="cat-item" data-quick-method="chisq">
+            <span class="cat-dot"></span><span>卡方／Fisher 精確檢定</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="mcnemar">
+            <span class="cat-dot"></span><span>McNemar 配對類別檢定</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="corr">
+            <span class="cat-dot"></span><span>Pearson／Spearman 相關</span>
+          </button>
+        </div>
+
+        <div class="cat-group">
+          <div class="cat-group-lbl">多因子迴歸模型</div>
+          <button type="button" class="cat-item" data-quick-method="linreg">
+            <span class="cat-dot"></span><span>多元線性迴歸</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="logreg">
+            <span class="cat-dot"></span><span>二元邏輯斯迴歸（OR）</span>
+          </button>
+        </div>
+
+        <div class="cat-group">
+          <div class="cat-group-lbl">量表心理計量</div>
+          <button type="button" class="cat-item" data-quick-method="reliab">
+            <span class="cat-dot"></span><span>信度分析（α 與 ω）</span>
+          </button>
+          <button type="button" class="cat-item" data-quick-method="cfa">
+            <span class="cat-dot"></span><span>驗證性因素分析 CFA</span>
+          </button>
+        </div>
+      </div>
 
       <!-- Live Dataset Telemetry -->
       <div class="rail-telemetry" id="rail-tele">
         <div class="tele-head"><span class="pulse-dot"></span><span id="tele-title">尚未載入資料</span></div>
         <div class="tele-meta" id="tele-meta">請匯入 CSV / Excel 或載入範例</div>
-      </div>
-
-      <!-- Bottom Utility Dock -->
-      <div class="rail-dock">
-        <label class="teach-switch">
-          <span>教學解說模式</span>
-          <input type="checkbox" id="teach-mode" checked>
-        </label>
-        <button class="hdr-btn" id="ai-open" type="button" style="width:100%;justify-content:flex-start">
-          <i class="ai-dot" id="ai-dot"></i>
-          <span id="ai-label">連接我的 AI</span>
-        </button>
-        <div class="dock-row">
-          <button class="hdr-btn" id="stars-btn" type="button" title="開啟或暫停星空粒子微動效">✦ 星空開</button>
-          <button class="hdr-btn" id="theme-btn" type="button" aria-label="切換深淺色主題">☀ 淺色</button>
-        </div>
       </div>
     </aside>
 
@@ -113,6 +195,7 @@
 
               <div class="stack" id="data-main" hidden>
                 <div class="quality" id="quality"></div>
+                <div class="panel panel-cosmic stack" id="autofix-panel" hidden></div>
                 <div class="panel stack">
                   <div class="row" style="justify-content:space-between">
                     <h2>變數偵測與型態設定</h2>
@@ -199,12 +282,14 @@
               </div>
 
               <div class="panel stack">
-                <h2>匯出清理後資料</h2>
-                <p class="hint">匯出含所有清洗變更（反向計分、缺失碼、新變數）。存成 data.csv 即可直接執行分析紀錄的 R／Python 腳本。</p>
+                <h2>多格式資料匯出</h2>
+                <p class="hint">匯出含所有清洗與糾錯變更（缺失碼、反向計分、新變數），支援 CSV / TSV / Excel / JSON。</p>
                 <div class="row">
-                  <button class="btn ghost sm" id="dl-csv" type="button">下載 CSV</button>
-                  <button class="btn ghost sm" id="dl-data-xlsx" type="button">下載 Excel</button>
-                  <button class="btn ghost sm" id="copy-csv" type="button">複製 CSV</button>
+                  <button class="btn ghost sm" id="dl-csv" type="button">CSV</button>
+                  <button class="btn ghost sm" id="dl-tsv" type="button">TSV</button>
+                  <button class="btn ghost sm" id="dl-data-xlsx" type="button">Excel</button>
+                  <button class="btn ghost sm" id="dl-data-json" type="button">JSON</button>
+                  <button class="btn quiet sm" id="copy-csv" type="button">複製 CSV</button>
                 </div>
               </div>
             </div>
@@ -258,10 +343,15 @@
               <h1>統計分析、Seaborn 繪圖與報告</h1>
               <p>每份結果皆附前提假設檢查、效果量與 95% 信賴區間、APA 學術文字、可投稿微調圖表，以及 R、Python（含 seaborn）、SPSS、Stata、SAS 重現程式碼。</p>
             </div>
-            <div class="row">
+            <div class="row export-bar">
               <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
-              <button class="btn ghost sm" id="dl-xlsx" type="button">下載 Excel（全部結果）</button>
-              <button class="btn ghost sm" id="dl-html" type="button">下載 HTML 報告</button>
+              <button class="btn ghost sm" id="dl-word" type="button">Word (.doc)</button>
+              <button class="btn ghost sm" id="dl-latex" type="button">LaTeX (.tex)</button>
+              <button class="btn ghost sm" id="dl-md" type="button">Markdown (.md)</button>
+              <button class="btn ghost sm" id="dl-xlsx" type="button">Excel (.xlsx)</button>
+              <button class="btn ghost sm" id="dl-json" type="button">JSON</button>
+              <button class="btn ghost sm" id="dl-html" type="button">HTML</button>
+              <button class="btn ghost sm" id="dl-pdf" type="button">列印 PDF</button>
             </div>
           </div>
 
@@ -273,7 +363,8 @@
               <div id="m-fields" class="stack"></div>
               <button class="btn" id="m-run" type="button">✦ 執行統計分析</button>
               <p class="err" id="m-err" hidden></p>
-              <p class="hint">不確定選哪個檢定？可到 <a href="#advisor">統計方法顧問</a> 取得建議。</p>
+              <div id="m-autofix" hidden></div>
+              <p class="hint">不確定選哪個檢定？點右下角 <b>✦ 方法建議小視窗</b> 或前往 <a href="#advisor">方法顧問</a>。</p>
 
               <details class="fold" id="chart-set" open>
                 <summary>Seaborn 與出版級繪圖微調</summary>
@@ -518,6 +609,30 @@
       </details>
     </div>
   </dialog>
+
+  <!-- ==================== FLOATING TIERED METHOD ADVISOR MINI-WINDOW ==================== -->
+  <button class="adv-fab" id="adv-fab" type="button" aria-expanded="false" aria-controls="adv-mini">
+    <span class="fab-glow"></span>
+    <span>✦ 方法建議</span>
+  </button>
+
+  <aside class="adv-mini" id="adv-mini" hidden aria-label="智慧分級統計方法建議小視窗">
+    <div class="adv-mini-head">
+      <div>
+        <div class="cat-kicker">✦ SMART ADVISOR</div>
+        <strong class="adv-mini-title">分級方法建議小視窗</strong>
+      </div>
+      <button class="btn quiet sm" id="adv-mini-close" type="button" aria-label="關閉小視窗">✕</button>
+    </div>
+    <div class="adv-mini-tabs" id="adv-mini-tabs" role="tablist">
+      <button type="button" data-sc="compare" aria-selected="true">組別比較</button>
+      <button type="button" data-sc="longit" aria-selected="false">前後追蹤</button>
+      <button type="button" data-sc="surv" aria-selected="false">存活／診斷</button>
+      <button type="button" data-sc="relate" aria-selected="false">關聯／預測</button>
+      <button type="button" data-sc="scale" aria-selected="false">量表／描述</button>
+    </div>
+    <div class="adv-mini-body" id="adv-mini-body"></div>
+  </aside>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

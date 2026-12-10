@@ -447,7 +447,8 @@ function sampleBioCSV() {
   const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const rn = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const arms = ["對照組", "新藥A", "合併療法"], eff = { 對照組: 0, 新藥A: -0.65, 合併療法: -1.25 };
-  const L = ["受試者ID,療程組別,性別,年齡,BMI,基準期HbA1c,第8週HbA1c,第16週HbA1c,生活品質,血糖達標,依從性1,依從性2,依從性3,依從性4,耐受度1,耐受度2,耐受度3"];
+  const haz = { 對照組: 0.085, 新藥A: 0.048, 合併療法: 0.025 };
+  const L = ["受試者ID,療程組別,性別,年齡,BMI,基準期HbA1c,第8週HbA1c,第16週HbA1c,生活品質,前測達標,血糖達標,追蹤月數,事件發生,依從性1,依從性2,依從性3,依從性4,耐受度1,耐受度2,耐受度3"];
   for (let i = 0; i < 60; i++) {
     const arm = arms[i % 3], sex = rnd() < 0.5 ? "女" : "男";
     const age = Math.max(28, Math.min(78, Math.round(52 + 9 * rn())));
@@ -458,8 +459,13 @@ function sampleBioCSV() {
     const qol = Math.max(1, Math.min(5, Math.round(3 - eff[arm] * 1.1 + 0.8 * rn())));
     const adh = -0.5 * eff[arm] + rn(), it = () => Math.max(1, Math.min(5, Math.round(3 + 0.85 * adh + 0.65 * rn())));
     const tol = 0.45 * adh + 0.85 * rn(), tl = () => Math.max(1, Math.min(5, Math.round(3 + 0.8 * tol + 0.6 * rn())));
+    const preTarget = w0 < 7.5 ? "是" : "否";
     const target = w8 < 7.0 ? "是" : "否";
-    L.push([`P${String(i + 1).padStart(3, "0")}`, arm, sex, age, i === 38 ? "" : bmi.toFixed(1), w0, w8, w16, i === 22 ? -99 : qol, target, it(), it(), 6 - it(), it(), tl(), tl(), tl()].join(","));
+    const rawT = -Math.log(Math.max(1e-4, rnd())) / haz[arm];
+    const censT = 18 + rnd() * 18;
+    const ev = rawT <= censT ? 1 : 0;
+    const months = +Math.min(36, Math.max(1.2, Math.min(rawT, censT))).toFixed(1);
+    L.push([`P${String(i + 1).padStart(3, "0")}`, arm, sex, age, i === 38 ? "" : bmi.toFixed(1), w0, w8, w16, i === 22 ? -99 : qol, preTarget, target, months, ev, it(), it(), 6 - it(), it(), tl(), tl(), tl()].join(","));
   }
   return L.join("\n");
 }
@@ -529,7 +535,12 @@ const TEACH = {
   rm: { what: "分析同一批受試者在多個追蹤時間點的軌跡變化，並檢驗不同組別變化是否不同。", when: "縱貫追蹤研究（基準期、第 8 週、第 16 週）含或不含分組。", read: ["分組 × 時間交互作用回答各組變化斜率是否不同。", "線性混合模型（REML）可保留部分失訪受試者，較傳統 RM-ANOVA 更符合臨床試驗 ITT 原則。", "三時間點以上自動以 Greenhouse-Geisser ε 校正自由度。"], traps: ["逐時間點分開做 t 檢定而不看交互作用。", "直接剔除部分缺漏者造成選擇偏誤。"] },
   cfa: { what: "檢驗量表題項是否符合預設潛在因素結構，並估計收斂與區辨效度。", when: "驗證臨床量表（如依從性、耐受度、生活品質量表）構念效度。", read: ["良好適配參考：CFI/TLI ≥ .95、RMSEA ≤ .06、SRMR ≤ .08。", "標準化負荷量建議 ≥ .50；AVE ≥ .50 與 McDonald's ω ≥ .70 代表收斂效度佳。", "HTMT < .85 且 √AVE > 因素相關代表具區辨效度。"], traps: ["樣本數過小（一般建議 N ≥ 200）。", "未反向計分即投入模型導致負負荷量。"] },
   reliab: { what: "評估同一量表多題項的內部一致性（Cronbach's α 與 McDonald's ω）。", when: "合併量表題項計算總分或平均分之前。", read: ["α ≥ .8 良好、≥ .7 可接受；ω 在負荷量不等時較 α 精確。", "校正後項目總分相關 < 0 通常代表未反向計分的反向題。"], traps: ["忘記先對反向題進行反向計分。", "誤將高信度當成高效度。"] },
-  logreg: { what: "預測二元臨床事件（如達標／罹病）發生機率，以勝算比（OR）呈現風險倍數。", when: "結果變數為二元類別，並同時評估多個風險因子。", read: ["OR > 1 表示事件勝算提高，95% CI 不含 1 即達統計顯著。", "EPV（每變數事件數）建議 ≥ 10，避免係數估計不穩。"], traps: ["把勝算比（OR）誤說成相對風險（RR）。", "完全分離時係數發散，需改用 Firth 迴歸。"] }
+  logreg: { what: "預測二元臨床事件（如達標／罹病）發生機率，以勝算比（OR）呈現風險倍數。", when: "結果變數為二元類別，並同時評估多個風險因子。", read: ["OR > 1 表示事件勝算提高，95% CI 不含 1 即達統計顯著。", "EPV（每變數事件數）建議 ≥ 10，避免係數估計不穩。"], traps: ["把勝算比（OR）誤說成相對風險（RR）。", "完全分離時係數發散，需改用 Firth 迴歸。"] },
+  km: { what: "估計含有「右設限（失訪或研究結束仍未發生事件）」資料的存活函數 S(t)，並以 Log-Rank 檢定比較組間存活曲線差異。", when: "臨床追蹤研究：追蹤至復發、死亡、出院或達標的時間（Time-to-Event）。", read: ["中位存活時間代表存活率降至 50% 的時間點；若曲線未降至 50% 則尚未達到。", "Log-Rank 檢定對等比例風險最敏感，p < .05 表示組間存活分布顯著不同。", "圖上短豎線（+）標示右設限個案。"], traps: ["忽略設限直接把追蹤時間拿去算平均數或 t 檢定。", "兩條曲線明顯交叉時，Log-Rank 檢定力會下降。"] },
+  roc: { what: "評估連續生物指標或風險分數對二元疾病／事件之診斷鑑別能力（AUC），並找出最佳切點。", when: "評估檢驗指標（如 HbA1c、生物標記）的篩檢敏感度與特異度。", read: ["AUC = .50 代表無鑑別力；.70–.80 可接受、.80–.90 優良、≥ .90 極佳。", "Youden 指數（敏感度 + 特異度 − 1）最大化處提供兼顧兩者的臨床建議切點。", "PPV 與 NPV 會受族群盛行率影響，跨院解讀需留意。"], traps: ["只報準確率（Accuracy）忽略類別不平衡。", "未說明高分或低分代表陽性方向。"] },
+  twoway: { what: "同時檢驗兩個類別因子對連續依變數的主效果與「因子 A × 因子 B 交互作用」。", when: "例如同時探討「療程組別 × 性別」對第 8 週 HbA1c 是否存在交互影響。", read: ["先看交互作用：若 A × B 顯著，代表因子 A 的效果依因子 B 水準而不同，解讀主效果需謹慎。", "採用 Type III 平方和，在各組人數不平衡時依然準確。"], traps: ["交互作用顯著時仍單獨泛論主效果。", "把重複測量的時間因子誤當獨立因子。"] },
+  mcnemar: { what: "檢定同一批受試者在前後兩次測量或配對設計下，二元類別比例是否顯著改變。", when: "比較介入前後「是否達標」或兩種篩檢法對同一病患的一致性。", read: ["只聚焦於狀態發生改變的「不一致配對（b 與 c）」。", "當不一致配對數 < 25 時，自動以精確二項檢定（Exact Binomial）為主。"], traps: ["把同一人的前後二元狀態誤用獨立卡方檢定。"] },
+  onesamp: { what: "檢定單一連續變數的母體平均數是否顯著不同於已知臨床目標值或理論基準 μ₀。", when: "檢驗介入後群體 HbA1c 是否顯著低於臨床目標 7.0%。", read: ["同時提供單樣本 t 檢定與無母數 Wilcoxon 符號等級檢定。", "Cohen's d = (M − μ₀) / SD 衡量偏離基準值的標準化距離。"], traps: ["基準值 μ₀ 缺乏臨床或文獻依據。"] }
 };
 
 /* ------------------------------------------------------------------ table & check helpers */
@@ -565,15 +576,20 @@ function vifs(X) {
   return X[0].map((_, j) => { if (j === 0) return NaN; const y = X.map(r => r[j]), Xo = X.map(r => r.filter((_, k) => k !== j)), f = ols(Xo, y); if (!f) return Infinity; const r2 = r2of(y, f.res); return 1 / Math.max(1e-12, 1 - r2); });
 }
 
-/* ------------------------------------------------------------------ 12 Statistical Analysis Methods */
+/* ------------------------------------------------------------------ 17 Statistical Analysis Methods */
 const METHODS = {
   desc: { name: "描述統計（Table 1）", fields: [{ k: "vars", label: "變數（可複選）", multi: true, type: "any" }] },
+  onesamp: { name: "單樣本 t 檢定（檢驗基準值 μ₀）", fields: [{ k: "y", label: "數值變數", type: "num" }, { k: "mu", label: "檢驗基準值 μ₀（如臨床目標 7.0）", input: "number", def: 7.0 }] },
   ttest: { name: "獨立樣本 t 檢定（Welch / Mann-Whitney）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "g", label: "分組變數（兩組）", type: "cat" }] },
   paired: { name: "成對樣本 t 檢定（含 Wilcoxon）", fields: [{ k: "x1", label: "第一次測量（數值）", type: "num" }, { k: "x2", label: "第二次測量（數值）", type: "num" }] },
   anova: { name: "單因子變異數分析（ANOVA / Welch / K-W）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "g", label: "分組變數（三組以上）", type: "cat" }] },
+  twoway: { name: "雙因子變異數分析（Type III Two-Way ANOVA）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "a", label: "因子 A（類別）", type: "cat" }, { k: "b", label: "因子 B（類別）", type: "cat" }] },
   ancova: { name: "共變數分析（Type III ANCOVA）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "g", label: "分組變數", type: "cat" }, { k: "covs", label: "共變數（數值，可複選，例如基準期）", multi: true, type: "num" }] },
   rm: { name: "重複測量 ANOVA 與線性混合模型（REML）", fields: [{ k: "times", label: "各時間點的測量（依順序）", multi: true, type: "num" }, { k: "g", label: "分組變數（可不選）", type: "cat", optional: true }, { k: "id", label: "受試者編號（可不選）", type: "any", optional: true }] },
+  km: { name: "存活分析（Kaplan-Meier 與 Log-Rank）", fields: [{ k: "time", label: "追蹤時間（數值）", type: "num" }, { k: "event", label: "事件狀態（1/是=發生，0/否=設限）", type: "any" }, { k: "g", label: "分組變數（可不選）", type: "cat", optional: true }] },
+  roc: { name: "ROC 曲線與 AUC 診斷效能（Youden 切點）", fields: [{ k: "score", label: "生物指標／預測分數（數值）", type: "num" }, { k: "y", label: "二元診斷結果（類別）", type: "cat" }] },
   chisq: { name: "卡方獨立性檢定與 Fisher 精確檢定", fields: [{ k: "a", label: "列變數（類別）", type: "cat" }, { k: "b", label: "欄變數（類別）", type: "cat" }] },
+  mcnemar: { name: "McNemar 配對類別檢定（前後二元狀態）", fields: [{ k: "a", label: "第一次狀態（二元類別）", type: "cat" }, { k: "b", label: "第二次狀態（二元類別）", type: "cat" }] },
   corr: { name: "相關分析（Pearson / Spearman）", fields: [{ k: "x", label: "變數 X（數值）", type: "num" }, { k: "y", label: "變數 Y（數值）", type: "num" }] },
   linreg: { name: "多元線性迴歸（含 VIF / B-P / Cook's D）", fields: [{ k: "y", label: "結果變數（數值）", type: "num" }, { k: "preds", label: "預測變數（可複選，類別自動虛擬編碼）", multi: true, type: "any" }] },
   logreg: { name: "二元邏輯斯迴歸（勝算比 OR 與森林圖）", fields: [{ k: "y", label: "結果變數（兩類）", type: "cat" }, { k: "preds", label: "預測變數（可複選）", multi: true, type: "any" }] },
@@ -759,6 +775,7 @@ const RUN = {
       n, checks, tables: [sumT, itT],
       charts: [fig(svgItemR(items, st.map(s => s.rit)), "虛線為 .30 參考線；紅色為負相關（疑似反向題）。")],
       apa, teach: "reliab",
+      fixes: neg.length ? [{ kind: "reverse-rerun", items: neg.map(s => s.v), label: `✦ 智慧糾錯：自動反向計分「${neg.map(s => s.v).join("、")}」並重新計算信度` }] : [],
       code: {
         R: `psych::alpha(d[c(${items.map(pq).join(", ")})], check.keys = FALSE)\npsych::omega(d[c(${items.map(pq).join(", ")})])`,
         Python: `import pingouin as pg\nprint(pg.cronbach_alpha(data=d[[${items.map(pq).join(", ")}]].dropna()))\n\n# Seaborn 題項相關熱圖\nsns.heatmap(d[[${items.map(pq).join(", ")}]].corr(), annot=True, cmap="vlag", vmin=-1, vmax=1)\nplt.tight_layout(); plt.savefig("reliability_heatmap.png", dpi=300)`,
@@ -1091,12 +1108,14 @@ const RUN = {
     const apa = `以${preds.map(esc).join("、")}預測${esc(y)}的多元迴歸模型${Fp < 0.05 ? "達顯著" : "未達顯著"}，${I("F")}(${k}, ${df}) = ${fx(F)}, ${pEq(Fp)}, ${I("R")}² = ${fr(R2)}（調整後 ${I("R")}² = ${fr(aR2)}）。` + (sigP.length ? `顯著預測因子：${sigP.map(c => `${esc(c.c.name)}（${I("B")} = ${fx(c.b)}${isFinite(c.beta) ? `, ${I("β")} = ${fr(c.beta)}` : ""}, ${pEq(c.p)}）`).join("；")}。` : "無預測變數達顯著。");
     const fml = (fn, cat) => preds.map(v => (varType(v) === "cat" ? cat(v) : fn(v))).join(" + ");
     const hasCat = preds.some(v => varType(v) === "cat");
+    const maxVifCol = coef.filter(c => c.c.v && isFinite(c.vif)).sort((a, b) => b.vif - a.vif)[0];
     return {
       title: `多元線性迴歸：${y}`, vars: [y, ...preds],
       headline: `模型解釋${esc(y)} ${fx(100 * R2, 1)}% 變異（調整後 ${fx(100 * aR2, 1)}%）${sigP.length ? `；顯著因子：${sigP.map(c => esc(c.c.name)).join("、")}` : ""}。`,
       n, checks, tables: [mt, ct],
       charts: [fig(svgScatter(f.fit, stdRes, "預測值", "標準化殘差", { zero: true }), "殘差應均勻分布於 0 軸上下，無漏斗或彎曲形狀。"), fig(svgQQ(f.res, "殘差"))],
       apa, teach: "linreg",
+      fixes: maxV > 10 && maxVifCol ? [{ kind: "drop-pred-rerun", pred: maxVifCol.c.v, label: `✦ 智慧糾錯：移除嚴重共線因子「${maxVifCol.c.v}」（VIF = ${fx(maxV)}）並重跑` }] : [],
       code: {
         R: `${preds.filter(v => varType(v) === "cat").map(v => `d[[${pq(v)}]] <- factor(d[[${pq(v)}]])`).join("\n")}${hasCat ? "\n" : ""}m <- lm(${rq(y)} ~ ${preds.map(rq).join(" + ")}, data = d)\nsummary(m); confint(m); car::vif(m); lmtest::bptest(m)`,
         Python: `import statsmodels.formula.api as smf\nfrom statsmodels.stats.diagnostic import het_breuschpagan\nm = smf.ols(${pq(`${QQ(y)} ~ ${fml(QQ, v => `C(${QQ(v)})`)}`)}, data=d).fit()\nprint(m.summary())\nprint(het_breuschpagan(m.resid, m.model.exog))\n\n# Seaborn 殘差診斷圖\nsns.residplot(x=m.fittedvalues, y=m.resid, lowess=True)\nplt.xlabel("Fitted Values"); plt.ylabel("Residuals")\nplt.tight_layout(); plt.savefig("linreg_resid.png", dpi=300)`,
@@ -1146,6 +1165,373 @@ const RUN = {
         SAS: `proc logistic data=d; model ${sn(y)}(event='${ev}') = ${preds.map(sn).join(" ")} / clodds=wald; run;`
       }
     };
+  },
+
+  /* ==================== NEW BIOSTATISTICS METHODS (13-17) ==================== */
+  km(p) {
+    const { time, event } = p, g = p.g || "";
+    if (!time || !event) fail("請選擇追蹤時間（數值）與事件狀態欄位。");
+    if (time === event || (g && (g === time || g === event))) fail("時間、事件與分組欄位必須彼此不同。");
+    const rows = S.rows.filter(r => okVal(time, r[time]) && +r[time] >= 0 && !isMiss(r[event]) && (!g || okVal(g, r[g])));
+    if (rows.length < 4) fail("有效存活紀錄少於 4 筆。");
+    const posRe = /^(1|是|yes|y|true|發生|死亡|復發|事件|event)$/i;
+    const isEv = v => posRe.test(String(v).trim());
+    const lv = g ? levels(g, rows) : ["全體"];
+    if (g && lv.length < 2) fail(`「${g}」僅有 ${lv.length} 個組別。`);
+    if (lv.length > 8) fail(`「${g}」組別超過 8 組。`);
+
+    const kmCurve = sub => {
+      const items = sub.map(r => ({ t: +r[time], e: isEv(r[event]) ? 1 : 0 })).sort((a, b) => a.t - b.t);
+      const times = [...new Set(items.map(x => x.t))].sort((a, b) => a - b);
+      let Scur = 1, gwSum = 0, atRisk = items.length;
+      const pts = [{ t: 0, s: 1, se: 0 }], cens = [];
+      let med = null;
+      times.forEach(t => {
+        const atT = items.filter(x => x.t === t), d = atT.filter(x => x.e === 1).length, c = atT.length - d;
+        if (d > 0) {
+          Scur *= (1 - d / atRisk);
+          if (atRisk > d) gwSum += d / (atRisk * (atRisk - d));
+          const se = Scur * Math.sqrt(gwSum);
+          pts.push({ t, s: Scur, se });
+          if (med == null && Scur <= 0.5) med = t;
+        }
+        if (c > 0) {
+          if (pts[pts.length - 1].t < t) pts.push({ t, s: Scur, se: Scur * Math.sqrt(gwSum) });
+          cens.push({ t, s: Scur });
+        }
+        atRisk -= atT.length;
+      });
+      const last = pts[pts.length - 1];
+      return { n: items.length, events: items.filter(x => x.e === 1).length, censored: items.filter(x => x.e === 0).length, med, endS: last.s, endSE: last.se, pts, cens, items };
+    };
+
+    const curves = lv.map(l => ({ name: l, ...kmCurve(g ? rows.filter(r => r[g] === l) : rows) }));
+    const totEv = sum(curves.map(c => c.events)), totCens = sum(curves.map(c => c.censored));
+    if (totEv < 1) fail("資料中沒有任何事件發生（請確認事件欄位含 1 / 是 / event）。");
+
+    // Multi-group / 2-group Log-Rank Test
+    let lrStat = null, lrDf = lv.length - 1, lrP = null;
+    if (lv.length >= 2) {
+      const allItems = curves.flatMap((c, gi) => c.items.map(x => ({ ...x, gi })));
+      const evTimes = [...new Set(allItems.filter(x => x.e === 1).map(x => x.t))].sort((a, b) => a - b);
+      const K = lv.length, O = new Array(K).fill(0), E = new Array(K).fill(0);
+      const V = Array.from({ length: K }, () => new Array(K).fill(0));
+      evTimes.forEach(t => {
+        const nj = curves.map(c => c.items.filter(x => x.t >= t).length);
+        const dj = curves.map(c => c.items.filter(x => x.t === t && x.e === 1).length);
+        const N = sum(nj), D = sum(dj);
+        if (N <= 1 || D === 0) return;
+        for (let i = 0; i < K; i++) {
+          O[i] += dj[i];
+          const ei = D * nj[i] / N;
+          E[i] += ei;
+          for (let j = 0; j < K; j++) {
+            const delta = i === j ? 1 : 0;
+            V[i][j] += (nj[i] * (N * delta - nj[j]) * D * (N - D)) / (N * N * (N - 1));
+          }
+        }
+      });
+      const diff = O.slice(0, K - 1).map((o, i) => o - E[i]);
+      const Vsub = V.slice(0, K - 1).map(r => r.slice(0, K - 1));
+      const Vi = inv(Vsub);
+      if (Vi) {
+        lrStat = dot(diff, Vi.map(r => dot(r, diff)));
+        lrP = pChi(lrStat, lrDf);
+      }
+    }
+
+    const checks = [
+      { s: "info", name: "事件與設限統計", text: `共 ${rows.length} 位受試者：${totEv} 例發生事件，${totCens} 例右設限（${fx(100 * totCens / rows.length, 1)}%）。` },
+      { s: totCens / rows.length > 0.7 ? "warn" : "ok", name: "設限比例", text: totCens / rows.length > 0.7 ? "右設限比例高於 70%，中位存活時間可能尚未達到，估計不確定性較高。" : "事件與設限比例適中，適合 Kaplan-Meier 估計。" },
+      { s: "info", name: "非訊息設限假設", text: "請確認失訪原因與事件風險無關（Non-informative censoring）。" }
+    ];
+
+    const sumT = tbl(["組別", I("n"), "事件數", "設限數", "中位存活時間", "期末存活率 [95% CI]"], curves.map(c => [
+      esc(c.name), c.n, c.events, c.censored, c.med != null ? fx(c.med, 1) : "尚未達到",
+      `${fx(100 * c.endS, 1)}% [${fx(100 * Math.max(0, c.endS - 1.96 * c.endSE), 1)}%, ${fx(100 * Math.min(1, c.endS + 1.96 * c.endSE), 1)}%]`
+    ]), { cap: "Kaplan-Meier 存活摘要（Greenwood 95% CI）" });
+
+    const tables = [sumT];
+    if (lrStat != null) {
+      tables.push(tbl(["檢定", "統計量", I("df"), I("p")], [{ cells: ['Log-Rank 檢定 <span class="pill main">主要結果</span>', `${I("χ")}² = ${fx(lrStat)}`, lrDf, fp(lrP)], cls: "hl" }], { cap: "組間存活曲線比較" }));
+    }
+
+    const sig = lrP != null && lrP < 0.05;
+    const apa = g && lrStat != null
+      ? `Kaplan-Meier 存活分析（${I("N")} = ${rows.length}，事件數 = ${totEv}）與 Log-Rank 檢定顯示，不同${esc(g)}間的存活曲線${sig ? "有顯著差異" : "未達顯著差異"}，${I("χ")}²(${lrDf}) = ${fx(lrStat)}, ${pEq(lrP)}。各組中位存活時間為：${curves.map(c => `${esc(c.name)} ${c.med != null ? fx(c.med, 1) : "尚未達到"}`).join("、")}。`
+      : `Kaplan-Meier 存活分析（${I("N")} = ${rows.length}，事件數 = ${totEv}）顯示，整體中位存活時間為 ${curves[0].med != null ? fx(curves[0].med, 1) : "尚未達到"}，期末累積存活率為 ${fx(100 * curves[0].endS, 1)}%。`;
+
+    return {
+      title: `存活分析 (Kaplan-Meier)：${time}${g ? ` × ${g}` : ""}`,
+      vars: [time, event, ...(g ? [g] : [])],
+      headline: g && lrStat != null ? `不同${esc(g)}的存活曲線${sig ? "達顯著差異" : "未達顯著差異"}（Log-Rank χ² = ${fx(lrStat)}, ${pEq(lrP)}）。` : `總樣本 ${rows.length} 人（${totEv} 事件），期末存活率 ${fx(100 * curves[0].endS, 1)}%。`,
+      n: rows.length, checks, tables,
+      charts: [fig(svgKM(curves, time), "階梯曲線為 Kaplan-Meier 估計存活率；短豎線（+）標示右設限個案；水平虛線為 50% 中位存活線。")],
+      apa, teach: "km",
+      code: {
+        R: `library(survival)\nfit <- survfit(Surv(${rq(time)}, ${rq(event)}) ~ ${g ? rq(g) : "1"}, data = d)\nprint(fit)\n${g ? `survdiff(Surv(${rq(time)}, ${rq(event)}) ~ ${rq(g)}, data = d)\n` : ""}survminer::ggsurvplot(fit, data = d, pval = ${g ? "TRUE" : "FALSE"}, risk.table = TRUE)`,
+        Python: `from lifelines import KaplanMeierFitter\nfrom lifelines.statistics import multivariate_logrank_test\nkmf = KaplanMeierFitter()\nfig, ax = plt.subplots(figsize=(6.5, 4.2), dpi=300)\n${g ? `for grp, df_g in d.groupby(${pq(g)}):\n    kmf.fit(df_g[${pq(time)}], event_observed=df_g[${pq(event)}], label=str(grp))\n    kmf.plot_survival_function(ax=ax)\nprint(multivariate_logrank_test(d[${pq(time)}], d[${pq(g)}], d[${pq(event)}]))` : `kmf.fit(d[${pq(time)}], event_observed=d[${pq(event)}])\nkmf.plot_survival_function(ax=ax)`}\nsns.despine(); plt.tight_layout(); plt.savefig("km_curve.png", dpi=300)`,
+        SPSS: `KM ${time} ${g ? `BY ${g} ` : ""}/STATUS=${event}(1) /PRINT TABLE MEAN /PLOT SURVIVAL${g ? " /TEST LOGRANK" : ""}.`,
+        Stata: `stset ${time}, failure(${event}==1)\nsts graph${g ? `, by(${g})` : ""}\n${g ? `sts test ${g}, logrank` : "stci"}`,
+        SAS: `proc lifetest data=d plots=survival(cb=hw);\n  time ${sn(time)}*${sn(event)}(0);\n${g ? `  strata ${sn(g)} / test=logrank;\n` : ""}run;`
+      }
+    };
+  },
+
+  roc(p) {
+    const { score, y } = p;
+    if (!score || !y) fail("請選擇生物指標分數（數值）與二元診斷結果（類別）。");
+    const rows = cases([score, y]), lv = levels(y, rows);
+    if (lv.length !== 2) fail(`「${y}」有 ${lv.length} 類，ROC 分析需剛好兩類二元結局。`);
+    const posRe = /^(是|yes|y|1|true|有|通過|成功|陽性|罹病|達標)$/i;
+    const ev = lv.find(l => posRe.test(l)) ?? lv[1], ne = lv.find(l => l !== ev);
+    const pos = rows.filter(r => r[y] === ev).map(r => +r[score]);
+    const neg = rows.filter(r => r[y] === ne).map(r => +r[score]);
+    if (pos.length < 2 || neg.length < 2) fail("陽性與陰性組各至少需 2 筆有效資料。");
+
+    // Determine direction automatically so AUC >= 0.5 and report clearly
+    const rawMw = mannW(pos, neg);
+    let rawAuc = rawMw.U / (pos.length * neg.length);
+    const dirLower = rawAuc < 0.5;
+    const auc = dirLower ? 1 - rawAuc : rawAuc;
+    const n1 = pos.length, n0 = neg.length;
+    const q1 = auc / (2 - auc), q2 = 2 * auc * auc / (1 + auc);
+    const se = Math.sqrt((auc * (1 - auc) + (n1 - 1) * (q1 - auc * auc) + (n0 - 1) * (q2 - auc * auc)) / (n1 * n0));
+    const ciLo = Math.max(0, auc - 1.96 * se), ciHi = Math.min(1, auc + 1.96 * se);
+    const pv = rawMw.p;
+
+    const uniq = [...new Set([...pos, ...neg])].sort((a, b) => (dirLower ? a - b : b - a));
+    const pts = [{ fpr: 0, tpr: 0, cut: dirLower ? -Infinity : Infinity }];
+    let best = null, bestJ = -1;
+    uniq.forEach(cut => {
+      const tp = pos.filter(v => (dirLower ? v <= cut : v >= cut)).length;
+      const fp2 = neg.filter(v => (dirLower ? v <= cut : v >= cut)).length;
+      const tpr = tp / n1, fpr = fp2 / n0, spec = 1 - fpr, J = tpr + spec - 1;
+      pts.push({ fpr, tpr, cut });
+      if (J > bestJ) {
+        bestJ = J;
+        const tn = n0 - fp2, fn = n1 - tp;
+        best = { cut, tpr, spec, fpr, J, ppv: tp / Math.max(1, tp + fp2), npv: tn / Math.max(1, tn + fn), acc: (tp + tn) / (n1 + n0), lrp: tpr / Math.max(1e-6, fpr), lrn: (1 - tpr) / Math.max(1e-6, spec) };
+      }
+    });
+    pts.push({ fpr: 1, tpr: 1, cut: dirLower ? Infinity : -Infinity });
+
+    const grade = auc >= 0.9 ? "極佳" : auc >= 0.8 ? "優良" : auc >= 0.7 ? "可接受" : auc >= 0.6 ? "尚可" : "鑑別力弱";
+    const checks = [
+      { s: "info", name: "判別方向", text: `以「${esc(y)} = ${esc(ev)}」為陽性（${n1} 例），「${esc(ne)}」為陰性（${n0} 例）。數值越${dirLower ? "低" : "高"}越傾向「${esc(ev)}」。` },
+      { s: auc >= 0.7 ? "ok" : "warn", name: "鑑別等級", text: `AUC = ${fr(auc)}（95% CI [${fr(ciLo)}, ${fr(ciHi)}]），診斷表現屬${grade}。` }
+    ];
+
+    const sumT = tbl(["診斷指標", "估計值"], [
+      ["AUC [95% CI]", `${fr(auc)} [${fr(ciLo)}, ${fr(ciHi)}]`],
+      ["顯著性（對比 AUC = .50）", fp(pv)],
+      ["Youden 最佳切點", `${dirLower ? "≤" : "≥"} ${fx(best.cut)}`],
+      ["Youden 指數 J", fr(best.J)],
+      ["敏感度（Sensitivity）", fx(100 * best.tpr, 1) + "%"],
+      ["特異度（Specificity）", fx(100 * best.spec, 1) + "%"],
+      ["陽性／陰性預測值（PPV / NPV）", `${fx(100 * best.ppv, 1)}% / ${fx(100 * best.npv, 1)}%`],
+      ["整體準確率（Accuracy）", fx(100 * best.acc, 1) + "%"]
+    ], { cap: `ROC 診斷效能摘要（事件：${esc(y)} = ${esc(ev)}）` });
+
+    const apa = `ROC 曲線分析（${I("N")} = ${rows.length}）顯示，${esc(score)}預測「${esc(y)} = ${esc(ev)}」的曲線下面積 AUC = ${fr(auc)}, 95% CI [${fr(ciLo)}, ${fr(ciHi)}], ${pEq(pv)}，屬${grade}鑑別力。依 Youden 指數（${I("J")} = ${fr(best.J)}），最佳切點為 ${dirLower ? "≤" : "≥"} ${fx(best.cut)}，此時敏感度為 ${fx(100 * best.tpr, 1)}%、特異度為 ${fx(100 * best.spec, 1)}%。`;
+
+    return {
+      title: `ROC 曲線分析：${score} 預測 ${y} = ${ev}`,
+      vars: [score, y],
+      headline: `${esc(score)}對「${esc(ev)}」的 AUC = ${fr(auc)}（${grade}）；Youden 最佳切點為 ${dirLower ? "≤" : "≥"} ${fx(best.cut)}（敏感度 ${fx(100 * best.tpr, 1)}%、特異度 ${fx(100 * best.spec, 1)}%）。`,
+      n: rows.length, checks, tables: [sumT],
+      charts: [fig(svgROC(pts, auc, best, score), "金色圓點標示 Youden 指數最大化之最佳臨床切點；斜虛線為隨機猜測線（AUC = .50）。")],
+      apa, teach: "roc",
+      code: {
+        R: `library(pROC)\nroc_obj <- roc(d[[${pq(y)}]] == ${pq(ev)}, d[[${pq(score)}]], ci = TRUE)\nprint(roc_obj)\ncoords(roc_obj, "best", best.method = "youden", ret = c("threshold", "sensitivity", "specificity"))\nplot(roc_obj, print.auc = TRUE)`,
+        Python: `from sklearn.metrics import roc_curve, roc_auc_score\ny_true = (d[${pq(y)}] == ${pq(ev)}).astype(int)\nscores = ${dirLower ? "-" : ""}d[${pq(score)}]\nfpr, tpr, thr = roc_curve(y_true, scores)\nprint("AUC =", roc_auc_score(y_true, scores))\n\n# Seaborn / Matplotlib ROC 曲線\nfig, ax = plt.subplots(figsize=(5.5, 5), dpi=300)\nsns.lineplot(x=fpr, y=tpr, ax=ax)\nax.plot([0, 1], [0, 1], ls="--", color="gray")\nax.set(xlabel="1 - Specificity", ylabel="Sensitivity")\nsns.despine(); plt.tight_layout(); plt.savefig("roc_curve.png", dpi=300)`,
+        SPSS: `ROC ${score} BY ${y}('${ev}') /PLOT CURVE(REFERENCE) /PRINT SE COORDINATES.`,
+        Stata: `generate y01 = (${y} == "${ev}")\nroctab y01 ${score}, graph detail`,
+        SAS: `proc logistic data=d plots(only)=roc; model ${sn(y)}(event='${ev}') = ${sn(score)}; run;`
+      }
+    };
+  },
+
+  twoway(p) {
+    const { y, a, b } = p;
+    if (!y || !a || !b) fail("請選擇依變數與兩個類別因子。");
+    if (a === b) fail("因子 A 與因子 B 必須為不同變數。");
+    const rows = cases([y, a, b]), la = levels(a, rows), lb = levels(b, rows);
+    if (la.length < 2 || lb.length < 2) fail("兩個因子都至少需要 2 個類別。");
+    if (la.length > 8 || lb.length > 8) fail("任一因子類別不宜超過 8 個。");
+    const J = la.length, K = lb.length, n = rows.length;
+    const cellCounts = la.map(va => lb.map(vb => rows.filter(r => r[a] === va && r[b] === vb).length));
+    if (cellCounts.flat().some(c => c < 2)) fail("每個因子組合（格子）至少需要 2 筆有效資料才能估計交互作用。");
+
+    // Effect-coded OLS for exact Type III SS
+    const xrow = (ai, bi) => {
+      const av = effCode(ai, J), bv = effCode(bi, K), iv = [];
+      av.forEach(x => bv.forEach(z => iv.push(x * z)));
+      return [1, ...av, ...bv, ...iv];
+    };
+    const X = rows.map(r => xrow(la.indexOf(r[a]), lb.indexOf(r[b])));
+    const Y = rows.map(r => +r[y]);
+    const fit = ols(X, Y); if (!fit) fail("設計矩陣共線，無法估計。");
+    const P = X[0].length, dfe = n - P, sse = sum(fit.res.map(e => e * e)), mse = sse / dfe;
+    const C = fit.Xi.map(r => r.map(v => v * mse));
+    const unit = i => { const v = new Array(P).fill(0); v[i] = 1; return v; };
+    const Ftest = idxs => {
+      const L = idxs.map(unit), Lb = L.map(l => dot(l, fit.b));
+      const LCL = L.map(r1 => L.map(r2 => dot(r1, C.map(row => dot(row, r2)))));
+      const Li = inv(LCL); const q = idxs.length, F = dot(Lb, Li.map(r => dot(r, Lb))) / q;
+      const ss = F * q * mse;
+      return { F, df1: q, df2: dfe, p: pF(F, q, dfe), pe: ss / (ss + sse) };
+    };
+    const aIdx = Array.from({ length: J - 1 }, (_, i) => 1 + i);
+    const bIdx = Array.from({ length: K - 1 }, (_, i) => J + i);
+    const iIdx = Array.from({ length: (J - 1) * (K - 1) }, (_, i) => J + K - 1 + i);
+    const tA = Ftest(aIdx), tB = Ftest(bIdx), tI = Ftest(iIdx);
+
+    const cellsG = la.flatMap(va => lb.map(vb => rows.filter(r => r[a] === va && r[b] === vb).map(r => +r[y])));
+    const lev = levene(cellsG);
+    const checks = [
+      normCheck(fit.res, "殘差"),
+      lev.p < 0.05 ? { s: "warn", name: "變異數同質性", text: `Levene ${I("F")}(${lev.df1}, ${lev.df2}) = ${fx(lev.F)}，${pEq(lev.p)}。` } : { s: "ok", name: "變異數同質性", text: `Levene ${I("F")}(${lev.df1}, ${lev.df2}) = ${fx(lev.F)}，${pEq(lev.p)}。` }
+    ];
+
+    const series = la.map((va, ai) => {
+      const ms = [], los = [], his = [];
+      lb.forEach((vb, bi) => {
+        const gvals = rows.filter(r => r[a] === va && r[b] === vb).map(r => +r[y]);
+        const m = mean(gvals), ci = meanCI(gvals);
+        ms.push(m); los.push(ci[0]); his.push(ci[1]);
+      });
+      return { name: va, m: ms, lo: los, hi: his };
+    });
+
+    const desc = tbl([esc(a), esc(b), I("n"), I("M"), I("SD")], la.flatMap(va => lb.map((vb, k) => {
+      const gvals = rows.filter(r => r[a] === va && r[b] === vb).map(r => +r[y]);
+      return [k ? "" : esc(va), esc(vb), gvals.length, fx(mean(gvals)), fx(sd(gvals))];
+    })), { cap: "各組合描述統計", leftCols: [1] });
+
+    const anovaT = tbl(["變異來源", I("F"), I("df"), I("p"), "偏 " + I("η") + "²"], [
+      { cells: [`${esc(a)} × ${esc(b)}（交互作用）`, fx(tI.F), `${tI.df1}, ${tI.df2}`, fp(tI.p), fr(tI.pe)], cls: tI.p < 0.05 ? "hl" : "" },
+      { cells: [esc(a), fx(tA.F), `${tA.df1}, ${tA.df2}`, fp(tA.p), fr(tA.pe)], cls: tA.p < 0.05 ? "hl" : "" },
+      { cells: [esc(b), fx(tB.F), `${tB.df1}, ${tB.df2}`, fp(tB.p), fr(tB.pe)], cls: tB.p < 0.05 ? "hl" : "" }
+    ], { cap: "雙因子變異數分析表（Type III SS）" });
+
+    const apa = `雙因子變異數分析（Type III）顯示，${esc(a)} × ${esc(b)} 交互作用${tI.p < 0.05 ? "達顯著" : "未達顯著"}，${I("F")}(${tI.df1}, ${tI.df2}) = ${fx(tI.F)}, ${pEq(tI.p)}, 偏 ${I("η")}² = ${fr(tI.pe)}；${esc(a)}主效果 ${I("F")}(${tA.df1}, ${tA.df2}) = ${fx(tA.F)}, ${pEq(tA.p)}, 偏 ${I("η")}² = ${fr(tA.pe)}；${esc(b)}主效果 ${I("F")}(${tB.df1}, ${tB.df2}) = ${fx(tB.F)}, ${pEq(tB.p)}, 偏 ${I("η")}² = ${fr(tB.pe)}。`;
+
+    return {
+      title: `雙因子 ANOVA：${y} ~ ${a} × ${b}`,
+      vars: [y, a, b],
+      headline: tI.p < 0.05 ? `${esc(a)}與${esc(b)}對${esc(y)}存在顯著交互作用（偏 η² = ${fr(tI.pe)}），代表組間差異會隨另一因子改變。` : `交互作用不顯著；${tA.p < 0.05 ? `${esc(a)}主效果顯著` : `${esc(a)}主效果不顯著`}，${tB.p < 0.05 ? `${esc(b)}主效果顯著` : `${esc(b)}主效果不顯著`}。`,
+      n, checks, tables: [desc, anovaT],
+      charts: [fig(svgLines(lb, series, y), "交互作用折線圖（平均數與 95% CI）；線段若明顯交叉或不平行，代表存在交互作用。")],
+      apa, teach: "twoway",
+      code: {
+        R: `options(contrasts = c("contr.sum", "contr.poly"))\nm <- lm(${rq(y)} ~ factor(${rq(a)}) * factor(${rq(b)}), data = d)\ncar::Anova(m, type = 3)`,
+        Python: `import statsmodels.formula.api as smf, statsmodels.api as sm\nm = smf.ols(${pq(`${QQ(y)} ~ C(${QQ(a)}, Sum) * C(${QQ(b)}, Sum)`)}, data=d).fit()\nprint(sm.stats.anova_lm(m, typ=3))\n\n# Seaborn 交互作用點線圖\nsns.pointplot(data=d, x=${pq(b)}, y=${pq(y)}, hue=${pq(a)}, dodge=True, errorbar=("ci", 95))\nsns.despine(); plt.tight_layout(); plt.savefig("twoway_plot.png", dpi=300)`,
+        SPSS: `UNIANOVA ${y} BY ${a} ${b} /METHOD=SSTYPE(3) /PRINT=ETASQ HOMOGENEITY /PLOT=PROFILE(${b}*${a}).`,
+        Stata: `encode ${a}, gen(a_n); encode ${b}, gen(b_n)\nanova ${y} a_n##b_n`,
+        SAS: `proc glm data=d; class ${sn(a)} ${sn(b)}; model ${sn(y)} = ${sn(a)}|${sn(b)} / ss3 effectsize; run;`
+      }
+    };
+  },
+
+  mcnemar(p) {
+    const { a, b } = p;
+    if (!a || !b) fail("請選擇兩個配對二元類別變數。");
+    if (a === b) fail("兩個變數必須不同。");
+    const rows = cases([a, b]), la = levels(a, rows), lb = levels(b, rows);
+    if (la.length !== 2 || lb.length !== 2) fail("McNemar 檢定需要兩個變數都剛好只有 2 個類別。");
+    const posRe = /^(是|yes|y|1|true|有|通過|成功|陽性|罹病|達標)$/i;
+    const p1 = la.find(l => posRe.test(l)) ?? la[1], n1 = la.find(l => l !== p1);
+    const p2 = lb.find(l => posRe.test(l)) ?? lb[1], n2 = lb.find(l => l !== p2);
+    let aa = 0, bb = 0, cc = 0, dd = 0;
+    rows.forEach(r => {
+      const x = r[a] === p1, y = r[b] === p2;
+      if (x && y) aa++; else if (x && !y) bb++; else if (!x && y) cc++; else dd++;
+    });
+    const n = rows.length, disc = bb + cc;
+    const chi = disc > 0 ? (bb - cc) ** 2 / disc : 0;
+    const chiC = disc > 0 ? Math.max(0, Math.abs(bb - cc) - 1) ** 2 / disc : 0;
+    const pChi0 = pChi(chi, 1), pChiC = pChi(chiC, 1);
+    // Exact two-sided binomial p-value on discordant pairs
+    let pExact = 1;
+    if (disc > 0) {
+      const k = Math.min(bb, cc);
+      let tail = 0;
+      for (let i = 0; i <= k; i++) tail += Math.exp(lgamma(disc + 1) - lgamma(i + 1) - lgamma(disc - i + 1) - disc * Math.LN2);
+      pExact = Math.min(1, 2 * tail);
+    }
+    const useExact = disc < 25;
+    const mp = useExact ? pExact : pChiC, sig = mp < 0.05;
+    const or = (cc + (bb === 0 || cc === 0 ? 0.5 : 0)) / (bb + (bb === 0 || cc === 0 ? 0.5 : 0));
+
+    const ct = tbl([`${esc(a)} ＼ ${esc(b)}`, esc(p2), esc(n2), "合計"], [
+      [esc(p1), aa, bb, aa + bb],
+      [esc(n1), cc, dd, cc + dd],
+      ["合計", aa + cc, bb + dd, n]
+    ], { cap: "配對 2×2 列聯表", note: `不一致配對：由「${esc(p1)}→${esc(n2)}」共 ${bb} 人，由「${esc(n1)}→${esc(p2)}」共 ${cc} 人。` });
+
+    const tests = tbl(["檢定", "統計量", I("p"), "配對變化比（c / b）"], [
+      { cells: [`McNemar 精確二項檢定${useExact ? ' <span class="pill main">主要結果</span>' : ""}`, `b = ${bb}, c = ${cc}`, fp(pExact), fx(or)], cls: useExact ? "hl" : "" },
+      { cells: [`McNemar 連續校正卡方${!useExact ? ' <span class="pill main">主要結果</span>' : ""}`, `${I("χ")}²(1) = ${fx(chiC)}`, fp(pChiC), "—"], cls: !useExact ? "hl" : "" },
+      ["McNemar 未校正卡方", `${I("χ")}²(1) = ${fx(chi)}`, fp(pChi0), "—"]
+    ], { cap: "檢定結果", leftCols: [1] });
+
+    const checks = [
+      { s: useExact ? "info" : "ok", name: "不一致配對數", text: `共有 ${disc} 組狀態改變（${useExact ? "< 25，自動以精確二項檢定為主" : "≥ 25，適用連續校正卡方近似"}）。` },
+      { s: "info", name: "陽性率變化", text: `${esc(a)}「${esc(p1)}」比例 ${fx(100 * (aa + bb) / n, 1)}% → ${esc(b)}「${esc(p2)}」比例 ${fx(100 * (aa + cc) / n, 1)}%。` }
+    ];
+
+    const apa = `McNemar ${useExact ? "精確檢定" : "檢定"}（${I("N")} = ${n}）顯示，受試者在${esc(a)}（${fx(100 * (aa + bb) / n, 1)}%）與${esc(b)}（${fx(100 * (aa + cc) / n, 1)}%）間的陽性比例${sig ? "有顯著改變" : "無顯著改變"}，${useExact ? pEq(pExact) : `${I("χ")}²(1) = ${fx(chiC)}, ${pEq(pChiC)}`}。`;
+
+    return {
+      title: `McNemar 配對檢定：${a} → ${b}`,
+      vars: [a, b],
+      headline: `${esc(a)}（${fx(100 * (aa + bb) / n, 1)}%）至${esc(b)}（${fx(100 * (aa + cc) / n, 1)}%）的狀態比例${sig ? "有顯著變化" : "未達顯著變化"}（${pEq(mp)}）。`,
+      n, checks, tables: [ct, tests],
+      charts: [fig(svgStack([[aa, bb], [cc, dd]], [p1, n1], [p2, n2], a, b), `各「${esc(a)}」原始狀態在「${esc(b)}」的轉變比例。`)],
+      apa, teach: "mcnemar",
+      code: {
+        R: `tab <- table(d[[${pq(a)}]], d[[${pq(b)}]])\nmcnemar.test(tab, correct = TRUE)\nexact2x2::mcnemar.exact(tab)`,
+        Python: `from statsmodels.stats.contingency_tables import mcnemar\nct = pd.crosstab(d[${pq(a)}], d[${pq(b)}])\nprint(mcnemar(ct, exact=${useExact ? "True" : "False"}))`,
+        SPSS: `CROSSTABS /TABLES=${a} BY ${b} /STATISTICS=MCNEMAR.`,
+        Stata: `tabulate ${a} ${b}, exact`,
+        SAS: `proc freq data=d; tables ${sn(a)}*${sn(b)} / agree; run;`
+      }
+    };
+  },
+
+  onesamp(p) {
+    const { y } = p, mu0 = Number.isFinite(+p.mu) ? +p.mu : 0;
+    if (!y) fail("請選擇數值變數。");
+    const a = cases([y]).map(r => +r[y]), n = a.length;
+    if (n < 3) fail("有效資料少於 3 筆。");
+    const m = mean(a), s = sd(a), se = s / Math.sqrt(n), diff = m - mu0;
+    const t = diff / se, df = n - 1, pv = pT2(t, df), q = qt(0.975, df), d = diff / s;
+    const wx = wilcoxonSR(a.map(v => v - mu0));
+    const nc = normCheck(a, y), nonpar = nc.fail;
+    const checks = [nc, outlierCheck(a, y)];
+    const desc = tbl(["變數", I("n"), I("M"), I("SD"), I("Mdn"), "基準值 μ₀", "95% CI"], [[esc(y), n, fx(m), fx(s), fx(quant(a, 0.5)), fx(mu0), `[${fx(m - q * se)}, ${fx(m + q * se)}]`]], { cap: "單樣本描述統計" });
+    const tests = tbl(["檢定", "統計量", I("df"), I("p"), "效果量"], [
+      { cells: [`單樣本 t 檢定${!nonpar ? ' <span class="pill main">主要結果</span>' : ""}`, `${I("t")} = ${fx(t)}`, df, fp(pv), `Cohen's ${I("d")} = ${fx(d)}`], cls: !nonpar ? "hl" : "" },
+      { cells: [`Wilcoxon 符號等級${nonpar ? ' <span class="pill main">主要結果</span>' : ""}`, `${I("W")} = ${fx(wx.W, 1)}, ${I("z")} = ${fx(wx.z)}`, "—", fp(wx.p), `${I("r")} = ${fr(wx.r)}`], cls: nonpar ? "hl" : "" }
+    ], { cap: `檢驗是否等於基準值 μ₀ = ${fx(mu0)}`, leftCols: [1] });
+    const sig = (nonpar ? wx.p : pv) < 0.05;
+    const apa = `單樣本 ${I("t")} 檢定顯示，${esc(y)}（${I("M")} = ${fx(m)}, ${I("SD")} = ${fx(s)}）與基準值 ${fx(mu0)} ${sig ? "有顯著差異" : "沒有顯著差異"}，${I("t")}(${df}) = ${fx(t)}, ${pEq(pv)}, Cohen's ${I("d")} = ${fx(d)}。`;
+    return {
+      title: `單樣本 t 檢定：${y} vs μ₀ = ${fx(mu0)}`,
+      vars: [y],
+      headline: `${esc(y)}平均數（${fx(m)}）${sig ? `顯著${diff > 0 ? "高於" : "低於"}` : "未顯著偏離"}基準值 ${fx(mu0)}（${pEq(nonpar ? wx.p : pv)}）。`,
+      n, checks, tables: [desc, tests],
+      charts: [fig(svgHist(a, y, { ref: mu0 }), `金色虛線為檢驗基準值 μ₀ = ${fx(mu0)}。`)],
+      apa, teach: "onesamp", plan: planLine(nT(d, true), `d = ${fx(d)}`, "共"),
+      code: {
+        R: `t.test(d[[${pq(y)}]], mu = ${mu0})\nwilcox.test(d[[${pq(y)}]], mu = ${mu0}, exact = FALSE)`,
+        Python: `x = d[${pq(y)}].dropna()\nprint(stats.ttest_1samp(x, popmean=${mu0}))\nprint(stats.wilcoxon(x - ${mu0}))\n\n# Seaborn 分布與基準線圖\nsns.histplot(x, kde=True)\nplt.axvline(${mu0}, ls="--", color="goldenrod", label="mu0=${mu0}")\nplt.legend(); plt.tight_layout(); plt.savefig("onesamp.png", dpi=300)`,
+        SPSS: `T-TEST /TESTVAL=${mu0} /VARIABLES=${y}.`,
+        Stata: `ttest ${y} == ${mu0}\nsignrank ${y} = ${mu0}`,
+        SAS: `proc ttest data=d h0=${mu0}; var ${sn(y)}; run;`
+      }
+    };
   }
 };
 
@@ -1184,7 +1570,11 @@ const MTAB = [
   ["量表內部一致性", "同量表多題項", "Cronbach's α、題項分析", "McDonald's ω", "可直接分析"],
   ["縱貫追蹤與重複測量", "多時間點 ± 分組", "線性混合模型、RM-ANOVA", "Friedman 檢定", "可直接分析"],
   ["量表構念效度", "多題項、多因素", "CFA、ω、AVE、HTMT", "IRT", "可直接分析"],
-  ["存活分析", "時間到事件（含設限）", "Kaplan-Meier、Cox 迴歸", "競爭風險模型", "R survival／SAS PHREG／Stata stcox"],
+  ["存活分析", "時間到事件（含設限）", "Kaplan-Meier、Log-Rank", "Cox 比例風險迴歸", "可直接分析"],
+  ["診斷試驗效能評估", "生物指標 × 二元診斷", "ROC 曲線、AUC、Youden 切點", "敏感度／特異度／PPV", "可直接分析"],
+  ["雙因子交互作用", "數值 × 因子 A × 因子 B", "雙因子 ANOVA（Type III）", "單純主要效果分析", "可直接分析"],
+  ["配對二元狀態變化", "前後兩個二元類別", "McNemar 精確／校正檢定", "配對勝算比", "可直接分析"],
+  ["單樣本基準值檢定", "單一數值 vs 目標 μ₀", "單樣本 t 檢定", "Wilcoxon 符號等級", "可直接分析"],
   ["巢套多層次資料", "病患在醫院／學生在班級", "多層次線性模型", "GEE", "R lme4／Stata mixed／jamovi GAMLj"],
   ["中介、調節與 SEM", "多潛在變數路徑", "路徑分析、SEM", "PLS-SEM", "R lavaan／Stata sem／SPSS AMOS"],
   ["時間序列", "依時間等距排列", "ARIMA、VAR、GARCH", "指數平滑", "R forecast／Python statsmodels"],

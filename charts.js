@@ -63,9 +63,10 @@ function xAxis(f, m, H) {
 
 const col = i => `var(--c${(i % 6) + 1})`;
 
-function svgHist(a, name) {
+function svgHist(a, name, opt = {}) {
   const W = 560, H = 235, m = { l: 46, r: 16, t: 14, b: 42 }, n = a.length;
-  const lo = Math.min(...a), hi = Math.max(...a);
+  const lo = Math.min(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : Infinity);
+  const hi = Math.max(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : -Infinity);
   const k = Math.max(5, Math.min(18, Math.ceil(Math.log2(n) + 1)));
   const w = (hi - lo) / k || 1;
   const cnt = new Array(k).fill(0);
@@ -84,6 +85,11 @@ function svgHist(a, name) {
     d += (i ? "L" : "M") + xs(x).toFixed(1) + " " + ys(pdf(x)).toFixed(1);
   }
   o += `<path d="${d}" fill="none" stroke="var(--c2)" stroke-width="2.2"/>`;
+  if (opt.ref != null && isFinite(opt.ref)) {
+    const rx = xs(opt.ref);
+    o += `<line x1="${rx.toFixed(1)}" x2="${rx.toFixed(1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--c3)" stroke-width="2" stroke-dasharray="4 3"/>`;
+    o += `<text class="tk" x="${(rx + 5).toFixed(1)}" y="${m.t + 12}" style="fill:var(--c3)">μ₀ = ${fx(opt.ref)}</text>`;
+  }
   o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(name)}（曲線為對應常態密度曲線）</text></svg>`;
   return o;
 }
@@ -266,7 +272,62 @@ function svgItemR(labels, vals, ref = 0.3, label = "校正後項目總分相關"
   return o + "</svg>";
 }
 
-const fig = (svg, cap) => `<figure style="margin:0">${svg}<div class="fig-foot">${cap ? `<figcaption class="figcap">${cap}</figcaption>` : "<span></span>"}<span class="row"><button class="btn quiet sm" data-figdl="png" style="color:var(--accent)">下載 PNG</button><button class="btn quiet sm" data-figdl="svg" style="color:var(--accent)">SVG</button></span></div></figure>`;
+function svgKM(curves, tname) {
+  const W = 560, H = 300, m = { l: 50, r: 18, t: curves.length > 1 ? 36 : 16, b: 44 };
+  const maxT = Math.max(...curves.flatMap(c => c.pts.map(p => p.t)), 1);
+  const xs = lin(0, maxT, m.l, W - m.r, 5);
+  const ys = lin(0, 1, H - m.b, m.t, 5);
+  let o = svgOpen(W, H, `Kaplan-Meier 存活曲線`) + yAxis(ys, m, W) + xAxis(xs, m, H);
+  o += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(0.5).toFixed(1)}" y2="${ys(0.5).toFixed(1)}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-opacity=".55"/>`;
+  let lx = m.l;
+  if (curves.length > 1) {
+    curves.forEach((c, i) => {
+      o += `<rect x="${lx}" y="9" width="11" height="11" fill="${col(i)}" rx="2.5"/><text class="lbl" x="${lx + 15}" y="19">${esc(String(c.name).slice(0, 8))}</text>`;
+      lx += 34 + Math.min(8, String(c.name).length) * 13;
+    });
+  }
+  curves.forEach((c, i) => {
+    const color = col(i);
+    let d = "";
+    c.pts.forEach((p, idx) => {
+      const px = xs(p.t).toFixed(1), py = ys(p.s).toFixed(1);
+      if (idx === 0) d += `M${px} ${py}`;
+      else d += `H${px}V${py}`;
+    });
+    o += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.4"/>`;
+    c.cens.forEach(p => {
+      const px = xs(p.t), py = ys(p.s);
+      o += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${(py - 4).toFixed(1)}" y2="${(py + 4).toFixed(1)}" stroke="${color}" stroke-width="1.5"><title>${esc(c.name)} 設限時間 ${fx(p.t)}，存活率 ${fx(100 * p.s, 1)}%</title></line>`;
+    });
+  });
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(tname)}（短豎線為右設限個案）</text>`;
+  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">存活機率 S(t)</text></svg>`;
+  return o;
+}
+
+function svgROC(pts, auc, best, scoreName) {
+  const W = 440, H = 320, m = { l: 52, r: 22, t: 18, b: 46 };
+  const xs = lin(0, 1, m.l, W - m.r, 5);
+  const ys = lin(0, 1, H - m.b, m.t, 5);
+  let o = svgOpen(W, H, `${scoreName} ROC 曲線`) + yAxis(ys, m, W) + xAxis(xs, m, H);
+  o += `<line x1="${xs(0)}" y1="${ys(0)}" x2="${xs(1)}" y2="${ys(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+  const pathPts = pts.map(p => `${xs(p.fpr).toFixed(1)} ${ys(p.tpr).toFixed(1)}`);
+  const areaD = `M${xs(0).toFixed(1)} ${ys(0).toFixed(1)} ` + pathPts.map(s => "L" + s).join(" ") + ` L${xs(1).toFixed(1)} ${ys(0).toFixed(1)} Z`;
+  const lineD = pathPts.map((s, i) => (i ? "L" : "M") + s).join(" ");
+  o += `<path d="${areaD}" fill="var(--c1)" fill-opacity=".15"/>`;
+  o += `<path d="${lineD}" fill="none" stroke="var(--c1)" stroke-width="2.5"/>`;
+  if (best) {
+    const bx = xs(best.fpr), by = ys(best.tpr);
+    o += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="6" fill="var(--c3)" stroke="var(--surface)" stroke-width="1.6"><title>Youden 最佳切點 = ${fx(best.cut)}（敏感度 ${fx(100 * best.tpr, 1)}%，特異度 ${fx(100 * (1 - best.fpr), 1)}%）</title></circle>`;
+    o += `<text class="lbl" x="${Math.min(W - m.r - 95, bx + 10).toFixed(1)}" y="${Math.max(m.t + 16, by + 4).toFixed(1)}" style="fill:var(--c3)">切點 ${fx(best.cut)}</text>`;
+  }
+  o += `<text class="lbl" x="${W - m.r - 8}" y="${H - m.b - 12}" text-anchor="end" style="font-weight:700">AUC = ${fr(auc)}</text>`;
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">1 − 特異度（偽陽性率 FPR）</text>`;
+  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">敏感度（真陽性率 TPR）</text></svg>`;
+  return o;
+}
+
+const fig = (svg, cap) => `<figure style="margin:0">${svg}<div class="fig-foot">${cap ? `<figcaption class="figcap">${cap}</figcaption>` : "<span></span>"}<span class="row"><button class="btn quiet sm" type="button" data-figdl="png" style="color:var(--accent)">PNG</button><button class="btn quiet sm" type="button" data-figdl="svg" style="color:var(--accent)">SVG</button><button class="btn quiet sm" type="button" data-figdl="jpg" style="color:var(--muted)">JPG</button><button class="btn quiet sm" type="button" data-figdl="webp" style="color:var(--muted)">WebP</button></span></div></figure>`;
 
 /* ==========================================================================
    19 Chart Style Presets (incl. BioNova Starry + Seaborn darkgrid/whitegrid)
@@ -439,7 +500,7 @@ function exportSVG(svgEl) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(" ")}" width="${vb[2]}" height="${vb[3]}">${style}${bg}${inner}</svg>`;
 }
 
-function svgToPng(svgStr, w, h, scale) {
+function svgToRaster(svgStr, w, h, scale, mime = "image/png", fillBg = false) {
   return new Promise((res, rej) => {
     const img = new Image();
     const url = URL.createObjectURL(new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" }));
@@ -449,13 +510,15 @@ function svgToPng(svgStr, w, h, scale) {
         c.width = Math.round(w * scale);
         c.height = Math.round(h * scale);
         const ctx = c.getContext("2d");
+        if (fillBg) { ctx.fillStyle = curStyle().bg || "#FFFFFF"; ctx.fillRect(0, 0, c.width, c.height); }
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
-        c.toBlob(b => (b ? res(b) : rej(new Error("png"))), "image/png");
+        c.toBlob(b => (b ? res(b) : rej(new Error("raster"))), mime, 0.95);
       } catch (e) { URL.revokeObjectURL(url); rej(e); }
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("img")); };
     img.src = url;
   });
 }
+function svgToPng(svgStr, w, h, scale) { return svgToRaster(svgStr, w, h, scale, "image/png", false); }
