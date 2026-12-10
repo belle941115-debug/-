@@ -63,12 +63,12 @@ function fallbackCopy(text, cb) {
 
 /* ------------------------------------------------------------------ theme & responsive rail */
 function applyTheme(t) {
-  const dark = t ? t === "dark" : true; // Default to Starry Obsidian Dark
+  const dark = t ? t === "dark" : true;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   const b = $("#theme-btn");
-  if (b) b.textContent = dark ? "☀ 淺色" : "☾ 星空";
+  if (b) b.textContent = dark ? "淺色" : "深色";
   const mb = $("#mob-theme");
-  if (mb) mb.textContent = dark ? "☀" : "☾";
+  if (mb) mb.textContent = dark ? "淺色" : "深色";
 }
 applyTheme(ls.get("bionova-theme") || "dark");
 
@@ -1479,7 +1479,7 @@ document.addEventListener("click", async e => {
     if ($("#m-autofix")) $("#m-autofix").hidden = true;
     closeMobileRail();
     if (currentView() !== "analyze") location.hash = "analyze";
-    const side = $(`section[data-view="analyze"] .sticky-side`);
+    const side = $(`section[data-view="analyze"] .studio-bar`);
     if (side) {
       side.classList.remove("pulse-hi");
       void side.offsetWidth;
@@ -1508,6 +1508,10 @@ document.addEventListener("click", async e => {
     return;
   }
 
+  if (b.id === "adv-open-inline") { $("#adv-fab").click(); return; }
+  // Close export dropdown after picking any export format
+  if (b.closest(".exp-drop")) { const d = b.closest("details.exp-menu"); if (d) d.open = false; }
+
   // Project / Report Studio actions
   if (b.dataset.openProj) { CUR_PID = b.dataset.openProj; saveProjs(); renderProjects(); return; }
   if (b.dataset.delProj) { PROJS = PROJS.filter(x => x.id !== b.dataset.delProj); if (CUR_PID === b.dataset.delProj) CUR_PID = PROJS[0]?.id || null; saveProjs(); renderProjects(); toast("已刪除專案"); return; }
@@ -1529,29 +1533,29 @@ document.addEventListener("click", async e => {
 /* ------------------------------------------------------------------ Floating Tiered Method Advisor Mini-Window */
 const MINI_SCENARIOS = {
   compare: [
-    { tier: "best", badge: "🏆 最佳方法", m: "ancova", why: "控制基準期共變數（如基準期 HbA1c）後比較各組差異，消除起始不均並大幅提升統計檢定力。" },
-    { tier: "rec", badge: "✦ 推薦方法", m: "twoway", why: "同時納入兩個類別因子（如療程 × 性別），可檢驗是否存在交叉交互作用（Type III SS）。" },
-    { tier: "std", badge: "◎ 一般普通方法", m: "anova", why: "最經典的單因子組間平均比較（含 Welch ANOVA 與 Kruskal-Wallis 穩健備案）。" }
+    { tier: "best", badge: "最佳方法 · OPTIMAL", m: "ancova", why: "控制基準期共變數（如基準期 HbA1c）後比較各組差異，消除起始不均並大幅提升統計檢定力。" },
+    { tier: "rec", badge: "推薦方法 · RECOMMENDED", m: "twoway", why: "同時納入兩個類別因子（如療程 × 性別），可檢驗是否存在交叉交互作用（Type III SS）。" },
+    { tier: "std", badge: "一般方法 · STANDARD", m: "anova", why: "經典單因子組間平均比較（含 Welch ANOVA 與 Kruskal-Wallis 穩健備案）。" }
   ],
   longit: [
-    { tier: "best", badge: "🏆 最佳方法", m: "rm", why: "隨機截距線性混合模型（REML）可保留部分失訪個案並估計組別 × 時間交互軌跡，最符臨床試驗標準。" },
-    { tier: "rec", badge: "✦ 推薦方法", m: "mcnemar", why: "若結局為前後二元狀態（如治療前後是否達標），應採用 McNemar 配對檢定而非獨立卡方。" },
-    { tier: "std", badge: "◎ 一般普通方法", m: "paired", why: "經典前後測成對樣本 t 檢定（含 Wilcoxon 符號等級檢定），適合單一組別兩時間點比較。" }
+    { tier: "best", badge: "最佳方法 · OPTIMAL", m: "rm", why: "隨機截距線性混合模型（REML）可保留部分失訪個案並估計組別 × 時間交互軌跡，最符臨床試驗標準。" },
+    { tier: "rec", badge: "推薦方法 · RECOMMENDED", m: "mcnemar", why: "若結局為前後二元狀態（如治療前後是否達標），應採用 McNemar 配對檢定而非獨立卡方。" },
+    { tier: "std", badge: "一般方法 · STANDARD", m: "paired", why: "經典前後測成對樣本 t 檢定（含 Wilcoxon 符號等級檢定），適合單一組別兩時間點比較。" }
   ],
   surv: [
-    { tier: "best", badge: "🏆 最佳方法", m: "km", why: "針對含「右設限」的追蹤時間資料，精確估計 Kaplan-Meier 存活曲線並以 Log-Rank 檢定組間差異。" },
-    { tier: "rec", badge: "✦ 推薦方法", m: "roc", why: "評估連續生物指標對二元臨床診斷的 AUC 鑑別力，並以 Youden 指數自動找出最佳臨床切點。" },
-    { tier: "std", badge: "◎ 一般普通方法", m: "chisq", why: "直接以 2×2 或 R×C 列聯表比較各組事件發生率（附 Fisher 精確檢定與勝算比 OR）。" }
+    { tier: "best", badge: "最佳方法 · OPTIMAL", m: "km", why: "針對含「右設限」的追蹤時間資料，精確估計 Kaplan-Meier 存活曲線並以 Log-Rank 檢定組間差異。" },
+    { tier: "rec", badge: "推薦方法 · RECOMMENDED", m: "roc", why: "評估連續生物指標對二元臨床診斷的 AUC 鑑別力，並以 Youden 指數自動找出最佳臨床切點。" },
+    { tier: "std", badge: "一般方法 · STANDARD", m: "chisq", why: "直接以 2×2 或 R×C 列聯表比較各組事件發生率（附 Fisher 精確檢定與勝算比 OR）。" }
   ],
   relate: [
-    { tier: "best", badge: "🏆 最佳方法", m: "linreg", why: "同時納入多項干擾與預測因子，自動虛擬編碼並檢查 VIF 共線性、異質變異與 Cook's D 影響點。" },
-    { tier: "rec", badge: "✦ 推薦方法", m: "logreg", why: "若結果為二元結局（達標／罹病），估計多因子校正勝算比（Adjusted OR）與森林圖。" },
-    { tier: "std", badge: "◎ 一般普通方法", m: "corr", why: "探索兩連續變數之線性（Pearson r）或單調等級（Spearman ρ）關聯強度。" }
+    { tier: "best", badge: "最佳方法 · OPTIMAL", m: "linreg", why: "同時納入多項干擾與預測因子，自動虛擬編碼並檢查 VIF 共線性、異質變異與 Cook's D 影響點。" },
+    { tier: "rec", badge: "推薦方法 · RECOMMENDED", m: "logreg", why: "若結果為二元結局（達標／罹病），估計多因子校正勝算比（Adjusted OR）與森林圖。" },
+    { tier: "std", badge: "一般方法 · STANDARD", m: "corr", why: "探索兩連續變數之線性（Pearson r）或單調等級（Spearman ρ）關聯強度。" }
   ],
   scale: [
-    { tier: "best", badge: "🏆 最佳方法", m: "cfa", why: "最大概似驗證性因素分析，同時產出 CFI/RMSEA/SRMR 適配度、McDonald's ω 與收斂區辨效度 AVE/HTMT。" },
-    { tier: "rec", badge: "✦ 推薦方法", m: "reliab", why: "計算 Cronbach's α 與 ω，並自動揪出負相關反向題提供一鍵反向計分糾錯。" },
-    { tier: "std", badge: "◎ 一般普通方法", m: "desc", why: "論文 Table 1 必備描述統計（平均、SD、中位數、IQR、偏態峰度與常態檢定）與單樣本檢定基礎。" }
+    { tier: "best", badge: "最佳方法 · OPTIMAL", m: "cfa", why: "最大概似驗證性因素分析，同時產出 CFI/RMSEA/SRMR 適配度、McDonald's ω 與收斂區辨效度 AVE/HTMT。" },
+    { tier: "rec", badge: "推薦方法 · RECOMMENDED", m: "reliab", why: "計算 Cronbach's α 與 ω，並自動揪出負相關反向題提供一鍵反向計分糾錯。" },
+    { tier: "std", badge: "一般方法 · STANDARD", m: "desc", why: "論文 Table 1 必備描述統計（平均、SD、中位數、IQR、偏態峰度與常態檢定）與單樣本檢定基礎。" }
   ]
 };
 let MINI_SC = "compare";

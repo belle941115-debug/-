@@ -7,7 +7,7 @@
   <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、12 大統計檢定與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@300;400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&family=Outfit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -26,37 +26,24 @@
   <!-- ==================== FLOATING TOP NAVIGATION DOCK ==================== -->
   <header class="top-dock-wrap">
     <div class="top-dock">
-      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計星圖工作站">
-        <svg class="brand-crest" viewBox="0 0 42 42" aria-hidden="true">
-          <defs>
-            <linearGradient id="bn-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#2DD4BF"/>
-              <stop offset="55%" stop-color="#38BDF8"/>
-              <stop offset="100%" stop-color="#A78BFA"/>
-            </linearGradient>
-          </defs>
-          <rect x="2" y="2" width="38" height="38" rx="11" fill="rgba(13,21,38,0.85)" stroke="url(#bn-grad)" stroke-width="1.6"/>
-          <path d="M7 28 C12.5 28 14.5 11 21 11 S29.5 28 35 28" fill="none" stroke="url(#bn-grad)" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M10 31 C16 20 26 20 32 31" fill="none" stroke="#A78BFA" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="2.5 2.5" stroke-linecap="round"/>
-          <circle cx="21" cy="11" r="2.6" fill="#2DD4BF"/>
-          <circle cx="31.5" cy="12" r="1.4" fill="#FBBF24"/>
-          <circle cx="11.5" cy="14" r="1.1" fill="#E2E8F0" fill-opacity=".8"/>
+      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計工作站">
+        <svg class="brand-crest" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1.2"/>
+          <path d="M6 22 C10.5 22 12 10 16 10 S21.5 22 26 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          <circle cx="16" cy="10" r="2" fill="#818CF8"/>
         </svg>
-        <div>
-          <span class="brand-name">BioNova</span>
-          <span class="brand-sub">生物統計星圖</span>
-        </div>
+        <span class="brand-name">BioNova</span>
       </a>
 
       <nav class="top-nav" id="rail-nav" aria-label="主要工作流程">
         <span class="nav-ind" id="nav-ind"></span>
-        <a href="#data"><span class="step-num">01</span><span>資料</span></a>
-        <a href="#advisor"><span class="step-num">02</span><span>選方法</span></a>
-        <a href="#analyze"><span class="step-num">03</span><span>分析繪圖</span><span class="nav-badge" id="res-count" hidden>0</span></a>
-        <a href="#power"><span class="step-num">04</span><span>樣本數</span></a>
-        <a href="#guide"><span class="step-num">05</span><span>指南</span></a>
-        <a href="#log"><span class="step-num">06</span><span>紀錄</span></a>
-        <a href="#team"><span class="step-num">07</span><span>報告</span></a>
+        <a href="#data">資料</a>
+        <a href="#advisor">選方法</a>
+        <a href="#analyze">分析繪圖<span class="nav-badge" id="res-count" hidden>0</span></a>
+        <a href="#power">樣本數</a>
+        <a href="#guide">指南</a>
+        <a href="#log">紀錄</a>
+        <a href="#team">報告</a>
       </nav>
 
       <div class="top-tools">
@@ -68,8 +55,8 @@
           <i class="ai-dot" id="ai-dot"></i>
           <span id="ai-label">AI</span>
         </button>
-        <button class="hdr-btn icon-pill" id="stars-btn" type="button" title="開啟或暫停星空粒子">✦ 星空開</button>
-        <button class="hdr-btn icon-pill" id="theme-btn" type="button" aria-label="切換深淺色主題">☀ 淺色</button>
+        <button class="hdr-btn icon-pill" id="stars-btn" type="button" title="開啟或暫停星空粒子">星空</button>
+        <button class="hdr-btn icon-pill" id="theme-btn" type="button" aria-label="切換深淺色主題">淺色</button>
       </div>
     </div>
   </header>
@@ -78,8 +65,8 @@
     <!-- ==================== LEFT FLOATING BIOSTATISTICS CATEGORY RAIL ==================== -->
     <aside class="cat-rail" id="rail" aria-label="生物統計方法分類選單">
       <div class="cat-rail-head">
-        <span class="cat-kicker">✦ STAT CATALOG</span>
-        <span class="cat-title">統計方法星圖</span>
+        <span class="cat-title">統計方法</span>
+        <span class="cat-count">17</span>
       </div>
 
       <div class="cat-groups" id="stat-cat-menu">
@@ -339,84 +326,95 @@
         <section data-view="analyze" hidden>
           <div class="view-head">
             <div>
-              <div class="view-kicker">STAGE 03 · ANALYSIS &amp; PUBLICATION PLOTS</div>
-              <h1>統計分析、Seaborn 繪圖與報告</h1>
-              <p>每份結果皆附前提假設檢查、效果量與 95% 信賴區間、APA 學術文字、可投稿微調圖表，以及 R、Python（含 seaborn）、SPSS、Stata、SAS 重現程式碼。</p>
+              <div class="view-kicker">ANALYSIS &amp; PLOTS</div>
+              <h1>統計分析與出版級繪圖</h1>
+              <p>自動執行假設診斷、效應量與 95% 信賴區間、APA 報告文字，並可微調 Seaborn / 期刊圖表與匯出多格式報告。</p>
             </div>
             <div class="row export-bar">
               <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
-              <button class="btn ghost sm" id="dl-word" type="button">Word (.doc)</button>
-              <button class="btn ghost sm" id="dl-latex" type="button">LaTeX (.tex)</button>
-              <button class="btn ghost sm" id="dl-md" type="button">Markdown (.md)</button>
-              <button class="btn ghost sm" id="dl-xlsx" type="button">Excel (.xlsx)</button>
-              <button class="btn ghost sm" id="dl-json" type="button">JSON</button>
-              <button class="btn ghost sm" id="dl-html" type="button">HTML</button>
-              <button class="btn ghost sm" id="dl-pdf" type="button">列印 PDF</button>
+              <details class="exp-menu">
+                <summary class="btn ghost sm">匯出報告 ▾</summary>
+                <div class="exp-drop">
+                  <button type="button" id="dl-word">Word 文件 (.doc)</button>
+                  <button type="button" id="dl-xlsx">Excel 活頁簿 (.xlsx)</button>
+                  <button type="button" id="dl-latex">LaTeX 三線表 (.tex)</button>
+                  <button type="button" id="dl-md">Markdown 報告 (.md)</button>
+                  <button type="button" id="dl-html">獨立網頁報告 (.html)</button>
+                  <button type="button" id="dl-json">結構化資料 (.json)</button>
+                  <button type="button" id="dl-pdf">列印／另存 PDF</button>
+                </div>
+              </details>
             </div>
           </div>
 
-          <div class="cols">
-            <div class="panel stack sticky-side">
-              <label class="f" for="m-method">選擇統計分析方法
-                <select id="m-method"></select>
-              </label>
-              <div id="m-fields" class="stack"></div>
-              <button class="btn" id="m-run" type="button">✦ 執行統計分析</button>
+          <!-- Spacious Top Control Studio (No cramped double-sidebar!) -->
+          <div class="analyze-workspace stack">
+            <div class="panel studio-bar stack">
+              <div class="studio-top">
+                <label class="f studio-method" for="m-method">分析方法
+                  <select id="m-method"></select>
+                </label>
+                <div class="studio-actions">
+                  <button class="btn" id="m-run" type="button">執行分析</button>
+                  <button class="btn ghost sm" id="adv-open-inline" type="button">分級方法建議</button>
+                </div>
+              </div>
+              <div id="m-fields" class="studio-fields"></div>
               <p class="err" id="m-err" hidden></p>
               <div id="m-autofix" hidden></div>
-              <p class="hint">不確定選哪個檢定？點右下角 <b>✦ 方法建議小視窗</b> 或前往 <a href="#advisor">方法顧問</a>。</p>
 
-              <details class="fold" id="chart-set" open>
-                <summary>Seaborn 與出版級繪圖微調</summary>
+              <details class="fold" id="chart-set">
+                <summary>圖表風格、字型與 Seaborn 出版微調（19 種主題＋自訂配色）</summary>
                 <div class="fold-body">
-                  <label class="f" for="cs-style">繪圖主題與配色風格（19 種＋自訂）
-                    <select id="cs-style"></select>
-                  </label>
-                  <div id="cs-preview" class="cs-preview"></div>
-                  <p class="hint" id="cs-desc"></p>
-                  <div class="power-grid">
-                    <label class="f" for="cs-font-ov">字型快速切換
-                      <select id="cs-font-ov">
-                        <option value="preset">依風格預設</option>
-                        <option value="mono">等寬數字（IBM Plex Mono）</option>
-                        <option value="sans">無襯線（Arial / Noto Sans）</option>
-                        <option value="office">Office（Calibri）</option>
-                        <option value="serif">學術襯線（Times New Roman）</option>
-                      </select>
-                    </label>
-                    <label class="f" for="cs-size">字級縮放
-                      <select id="cs-size">
-                        <option value="0.85">極小 (0.85×)</option>
-                        <option value="0.95">小 (0.95×)</option>
-                        <option value="1">標準 (1.0×)</option>
-                        <option value="1.15">中大 (1.15×)</option>
-                        <option value="1.3">大 (1.3×)</option>
-                        <option value="1.45">簡報特大 (1.45×)</option>
-                      </select>
-                    </label>
+                  <div class="chart-studio-grid">
+                    <div class="stack">
+                      <label class="f" for="cs-style">繪圖主題與配色風格
+                        <select id="cs-style"></select>
+                      </label>
+                      <div class="power-grid">
+                        <label class="f" for="cs-font-ov">字型
+                          <select id="cs-font-ov">
+                            <option value="preset">依風格預設</option>
+                            <option value="mono">等寬數字</option>
+                            <option value="sans">無襯線（Arial）</option>
+                            <option value="office">Office（Calibri）</option>
+                            <option value="serif">學術襯線（Times）</option>
+                          </select>
+                        </label>
+                        <label class="f" for="cs-size">字級縮放
+                          <select id="cs-size">
+                            <option value="0.85">0.85×</option>
+                            <option value="0.95">0.95×</option>
+                            <option value="1">1.0× 標準</option>
+                            <option value="1.15">1.15×</option>
+                            <option value="1.3">1.3×</option>
+                            <option value="1.45">1.45×</option>
+                          </select>
+                        </label>
+                        <label class="f" for="cs-bg">匯出背景
+                          <select id="cs-bg">
+                            <option value="white">依風格底色</option>
+                            <option value="none">透明背景</option>
+                          </select>
+                        </label>
+                        <label class="f" for="cs-scale">解析度
+                          <select id="cs-scale">
+                            <option value="2">2× 簡報</option>
+                            <option value="3">3× 300 dpi</option>
+                            <option value="4">4× 600 dpi</option>
+                          </select>
+                        </label>
+                      </div>
+                      <p class="hint" id="cs-desc"></p>
+                      <div class="row">
+                        <button class="btn ghost sm" id="cs-new" type="button">建立自訂風格</button>
+                        <button class="btn quiet sm" id="cs-edit" type="button" hidden>編輯</button>
+                        <button class="btn quiet sm" id="cs-del" type="button" hidden>刪除</button>
+                      </div>
+                      <div id="cs-editor" class="stack" hidden></div>
+                    </div>
+                    <div id="cs-preview" class="cs-preview"></div>
                   </div>
-                  <div class="power-grid">
-                    <label class="f" for="cs-bg">匯出背景
-                      <select id="cs-bg">
-                        <option value="white">依風格底色</option>
-                        <option value="none">透明背景</option>
-                      </select>
-                    </label>
-                    <label class="f" for="cs-scale">PNG 解析度
-                      <select id="cs-scale">
-                        <option value="2">2×（螢幕簡報）</option>
-                        <option value="3">3×（期刊 300 dpi）</option>
-                        <option value="4">4×（高精 600 dpi）</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div class="row">
-                    <button class="btn ghost sm" id="cs-new" type="button">建立自訂配色風格</button>
-                    <button class="btn quiet sm" id="cs-edit" type="button" hidden style="color:var(--accent)">編輯</button>
-                    <button class="btn quiet sm" id="cs-del" type="button" hidden>刪除</button>
-                  </div>
-                  <div id="cs-editor" class="stack" hidden></div>
-                  <p class="hint">支援一鍵下載 PNG／SVG；每張結果卡片下方可微調 X／Y 座標軸範圍與刻度間距，並附帶對應的 Python seaborn 繪圖程式碼。</p>
                 </div>
               </details>
             </div>
@@ -613,14 +611,14 @@
   <!-- ==================== FLOATING TIERED METHOD ADVISOR MINI-WINDOW ==================== -->
   <button class="adv-fab" id="adv-fab" type="button" aria-expanded="false" aria-controls="adv-mini">
     <span class="fab-glow"></span>
-    <span>✦ 方法建議</span>
+    <span>方法建議</span>
   </button>
 
-  <aside class="adv-mini" id="adv-mini" hidden aria-label="智慧分級統計方法建議小視窗">
+  <aside class="adv-mini" id="adv-mini" hidden aria-label="分級統計方法建議小視窗">
     <div class="adv-mini-head">
       <div>
-        <div class="cat-kicker">✦ SMART ADVISOR</div>
-        <strong class="adv-mini-title">分級方法建議小視窗</strong>
+        <div class="cat-kicker">METHOD ADVISOR</div>
+        <strong class="adv-mini-title">統計方法分級建議</strong>
       </div>
       <button class="btn quiet sm" id="adv-mini-close" type="button" aria-label="關閉小視窗">✕</button>
     </div>
