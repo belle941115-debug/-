@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BioNova · 生物統計星圖工作站</title>
+  <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、12 大統計檢定與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;900&family=Noto+Serif+TC:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
+  <canvas id="starfield" aria-hidden="true"></canvas>
+  <div class="nebula" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- Mobile Top Bar -->
+  <div class="mobile-bar">
+    <button class="hdr-btn" id="mob-menu" type="button" aria-label="開啟導覽選單">☰ 選單</button>
+    <strong style="font-family:var(--f-display);letter-spacing:.03em">BioNova 生統工作站</strong>
+    <button class="hdr-btn" id="mob-theme" type="button" aria-label="切換深淺色">☀</button>
+  </div>
+  <div class="mobile-overlay" id="mob-overlay"></div>
+
+  <div class="app-shell">
+    <!-- ==================== LEFT OBSERVATORY RAIL ==================== -->
+    <aside class="rail" id="rail" aria-label="主要導覽">
+      <a class="brand-card" href="#analyze" aria-label="BioNova 生物統計星圖工作站">
+        <svg class="brand-crest" viewBox="0 0 42 42" aria-hidden="true">
+          <defs>
+            <linearGradient id="bn-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#2DD4BF"/>
+              <stop offset="55%" stop-color="#38BDF8"/>
+              <stop offset="100%" stop-color="#A78BFA"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="38" height="38" rx="11" fill="rgba(13,21,38,0.85)" stroke="url(#bn-grad)" stroke-width="1.6"/>
+          <path d="M7 28 C12.5 28 14.5 11 21 11 S29.5 28 35 28" fill="none" stroke="url(#bn-grad)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M10 31 C16 20 26 20 32 31" fill="none" stroke="#A78BFA" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="2.5 2.5" stroke-linecap="round"/>
+          <circle cx="21" cy="11" r="2.6" fill="#2DD4BF"/>
+          <circle cx="31.5" cy="12" r="1.4" fill="#FBBF24"/>
+          <circle cx="11.5" cy="14" r="1.1" fill="#E2E8F0" fill-opacity=".8"/>
+        </svg>
+        <div>
+          <span class="brand-name">BioNova</span>
+          <span class="brand-sub">生物統計星圖工作站</span>
+        </div>
+      </a>
+
+      <nav class="rail-nav" id="rail-nav" aria-label="分析工作流程">
+        <span class="nav-ind" id="nav-ind"></span>
+        <div class="nav-section-lbl">工作流程 Workflow</div>
+        <a href="#data"><span class="step-num">01</span><span>資料匯入與清理</span></a>
+        <a href="#advisor"><span class="step-num">02</span><span>統計方法顧問</span></a>
+        <a href="#analyze"><span class="step-num">03</span><span>統計分析與繪圖</span><span class="nav-badge" id="res-count" hidden>0</span></a>
+        <div class="nav-section-lbl">規劃與知識庫 Tools</div>
+        <a href="#power"><span class="step-num">04</span><span>樣本數與檢定力</span></a>
+        <a href="#guide"><span class="step-num">05</span><span>方法與軟體指南</span></a>
+        <a href="#log"><span class="step-num">06</span><span>分析紀錄與腳本</span></a>
+        <a href="#team"><span class="step-num">07</span><span>專案與團隊報告</span></a>
+      </nav>
+
+      <!-- Live Dataset Telemetry -->
+      <div class="rail-telemetry" id="rail-tele">
+        <div class="tele-head"><span class="pulse-dot"></span><span id="tele-title">尚未載入資料</span></div>
+        <div class="tele-meta" id="tele-meta">請匯入 CSV / Excel 或載入範例</div>
+      </div>
+
+      <!-- Bottom Utility Dock -->
+      <div class="rail-dock">
+        <label class="teach-switch">
+          <span>教學解說模式</span>
+          <input type="checkbox" id="teach-mode" checked>
+        </label>
+        <button class="hdr-btn" id="ai-open" type="button" style="width:100%;justify-content:flex-start">
+          <i class="ai-dot" id="ai-dot"></i>
+          <span id="ai-label">連接我的 AI</span>
+        </button>
+        <div class="dock-row">
+          <button class="hdr-btn" id="stars-btn" type="button" title="開啟或暫停星空粒子微動效">✦ 星空開</button>
+          <button class="hdr-btn" id="theme-btn" type="button" aria-label="切換深淺色主題">☀ 淺色</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN OBSERVATORY STAGE ==================== -->
+    <div class="stage">
+      <main class="wrap">
+
+        <!-- ===================== 01 DATA ===================== -->
+        <section data-view="data" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 01 · DATA OBSERVATORY</div>
+              <h1>資料匯入、檢視與清理</h1>
+              <p>支援 CSV / TSV / Excel（.xlsx, .xls, .ods）與剪貼簿貼上，自動偵測數值與類別型態，並標記缺失值、重複列與 IQR 極端值（僅標記、絕不自動刪除）。</p>
+            </div>
+            <span class="source-chip"><span class="dot"></span><span id="src-label">尚未載入資料</span></span>
+          </div>
+
+          <div class="cols">
+            <div class="stack">
+              <div class="panel stack">
+                <h2>匯入原始資料</h2>
+                <div class="dropzone" id="dropzone">
+                  <div>拖放 Excel（.xlsx / .xls）、ODS 或 CSV 檔案到此處</div>
+                  <label class="btn ghost sm" style="margin-top:10px">
+                    選擇檔案
+                    <input type="file" id="file-in" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" hidden>
+                  </label>
+                </div>
+                <div class="sheet-pick stack" id="sheet-pick" hidden>
+                  <label class="f" for="sheet-sel">此活頁簿含多個工作表，請選擇要分析的表：
+                    <select id="sheet-sel"></select>
+                  </label>
+                  <button class="btn sm" id="sheet-load" type="button">載入工作表</button>
+                </div>
+                <label class="f" for="paste-in">或直接貼上資料（第一列為欄位名稱，可直接從 Excel 複製）</label>
+                <textarea id="paste-in" rows="4" placeholder="組別,生物指標&#10;對照組,6.8&#10;新藥A,5.9"></textarea>
+                <div class="row">
+                  <button class="btn sm" id="paste-load" type="button">載入貼上資料</button>
+                  <button class="btn ghost sm load-sample-bio" type="button">生統臨床範例</button>
+                  <button class="btn quiet sm load-sample-edu" type="button">教學研究範例</button>
+                </div>
+                <p class="hint">所有資料與運算 100% 在本機瀏覽器內執行，絕不傳送至任何伺服器。</p>
+                <p class="err" id="data-err" hidden></p>
+              </div>
+
+              <div class="panel stack">
+                <h2>清理與計算新變數</h2>
+                <label class="f" for="miss-codes">自訂缺失值代碼（以逗號分隔）
+                  <input type="text" id="miss-codes" placeholder="例如：-99, 999, NA">
+                </label>
+                <button class="btn ghost sm" id="miss-apply" type="button">套用缺失值代碼</button>
+                <hr class="sep">
+                <h3>計算量表分數或差異</h3>
+                <label class="f" for="cv-op">計算方式
+                  <select id="cv-op">
+                    <option value="mean">題項平均（量表分數）</option>
+                    <option value="sum">題項加總</option>
+                    <option value="diff">前後差異（第二個 − 第一個）</option>
+                  </select>
+                </label>
+                <div id="cv-items"></div>
+                <label class="f" for="cv-name">新變數名稱
+                  <input type="text" id="cv-name" placeholder="例如：依從性總分">
+                </label>
+                <button class="btn ghost sm" id="cv-run" type="button">新增變數</button>
+                <p class="hint">任一題項缺失時新變數記為缺失；反向題請先於右側變數表點選「反向計分」。</p>
+              </div>
+
+              <div class="panel stack">
+                <h2>合併檔案與長寬轉換</h2>
+                <h3>合併第二個檔案</h3>
+                <p class="hint">可依受試者 ID 進行左合併／內合併／完全合併，或將另一批受試者上下堆疊。</p>
+                <div class="row">
+                  <label class="btn ghost sm">
+                    選擇第二個檔案
+                    <input type="file" id="merge-file" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" hidden>
+                  </label>
+                  <button class="btn quiet sm" id="merge-sample" type="button" style="color:var(--accent)">用範例檔試試</button>
+                </div>
+                <div id="merge-ui" class="stack"></div>
+                <hr class="sep">
+                <h3>長格式轉寬格式（Long → Wide）</h3>
+                <p class="hint">若資料為「每人多列」（例如每個追蹤時間點佔一列），請轉成「每人一列」以進行重複測量分析。</p>
+                <div id="l2w-ui" class="stack"></div>
+              </div>
+
+              <div class="panel stack">
+                <h2>匯出清理後資料</h2>
+                <p class="hint">匯出含所有清洗變更（反向計分、缺失碼、新變數）。存成 data.csv 即可直接執行分析紀錄的 R／Python 腳本。</p>
+                <div class="row">
+                  <button class="btn ghost sm" id="dl-csv" type="button">下載 CSV</button>
+                  <button class="btn ghost sm" id="dl-data-xlsx" type="button">下載 Excel</button>
+                  <button class="btn ghost sm" id="copy-csv" type="button">複製 CSV</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel stack empty-state" id="data-empty">
+                <h2>尚未載入資料集</h2>
+                <p class="muted" style="max-width:460px">從左側拖放 Excel / CSV 檔案，或直接載入內建的 60 位受試者模擬資料，立即體驗全部 12 種統計分析與 Seaborn 繪圖微調。</p>
+                <div class="row">
+                  <button class="btn" id="empty-pick" type="button">選擇檔案</button>
+                  <button class="btn ghost load-sample-bio" type="button">載入生統臨床範例（60 人）</button>
+                  <button class="btn quiet load-sample-edu" type="button">載入教學研究範例（60 人）</button>
+                </div>
+              </div>
+
+              <div class="stack" id="data-main" hidden>
+                <div class="quality" id="quality"></div>
+                <div class="panel stack">
+                  <div class="row" style="justify-content:space-between">
+                    <h2>變數偵測與型態設定</h2>
+                    <span class="hint">自動辨識欄位型態，可隨時手動切換或進行反向計分</span>
+                  </div>
+                  <div class="tblwrap" id="var-table"></div>
+                </div>
+                <div class="panel stack">
+                  <div class="row" style="justify-content:space-between">
+                    <h2>資料表格預覽（可點擊編輯）</h2>
+                    <span class="hint" id="preview-note"></span>
+                  </div>
+                  <div class="preview-wrap" id="preview"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== 02 ADVISOR ===================== -->
+        <section data-view="advisor" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 02 · METHOD COMPASS</div>
+              <h1>統計方法顧問</h1>
+              <p>用一句話詢問 AI 助理，或依研究目標與變數型態逐步選擇，系統會推薦最適合的檢定方法、說明前提假設與無母數替代方案。</p>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="panel stack">
+              <div class="row" style="justify-content:space-between">
+                <h2>自然語言描述你的研究問題</h2>
+                <span class="pill main">✦ AI 統計顧問</span>
+              </div>
+              <textarea id="ai-q" rows="3" style="font-family:var(--f-body);font-size:14.5px" placeholder="例如：我想比較三種療程在第 8 週 HbA1c 是否有顯著差異，並控制基準期 HbA1c。"></textarea>
+              <div class="row">
+                <button class="btn violet" id="ai-ask" type="button">請 AI 推薦方法</button>
+                <span class="hint">只傳送變數名稱、型態與範圍摘要，不送出任何原始資料。</span>
+              </div>
+              <div id="ai-rec"></div>
+            </div>
+
+            <div class="panel stack">
+              <h2>或一步步引導：你的研究目的是什麼？</h2>
+              <div class="q-cards" id="q-cards"></div>
+            </div>
+
+            <div class="panel stack">
+              <h2>選擇對應變數</h2>
+              <div id="adv-fields" class="stack"></div>
+            </div>
+
+            <div id="adv-rec"></div>
+          </div>
+        </section>
+
+        <!-- ===================== 03 ANALYZE & SEABORN PLOT STUDIO ===================== -->
+        <section data-view="analyze" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 03 · ANALYSIS &amp; PUBLICATION PLOTS</div>
+              <h1>統計分析、Seaborn 繪圖與報告</h1>
+              <p>每份結果皆附前提假設檢查、效果量與 95% 信賴區間、APA 學術文字、可投稿微調圖表，以及 R、Python（含 seaborn）、SPSS、Stata、SAS 重現程式碼。</p>
+            </div>
+            <div class="row">
+              <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
+              <button class="btn ghost sm" id="dl-xlsx" type="button">下載 Excel（全部結果）</button>
+              <button class="btn ghost sm" id="dl-html" type="button">下載 HTML 報告</button>
+            </div>
+          </div>
+
+          <div class="cols">
+            <div class="panel stack sticky-side">
+              <label class="f" for="m-method">選擇統計分析方法
+                <select id="m-method"></select>
+              </label>
+              <div id="m-fields" class="stack"></div>
+              <button class="btn" id="m-run" type="button">✦ 執行統計分析</button>
+              <p class="err" id="m-err" hidden></p>
+              <p class="hint">不確定選哪個檢定？可到 <a href="#advisor">統計方法顧問</a> 取得建議。</p>
+
+              <details class="fold" id="chart-set" open>
+                <summary>Seaborn 與出版級繪圖微調</summary>
+                <div class="fold-body">
+                  <label class="f" for="cs-style">繪圖主題與配色風格（19 種＋自訂）
+                    <select id="cs-style"></select>
+                  </label>
+                  <div id="cs-preview" class="cs-preview"></div>
+                  <p class="hint" id="cs-desc"></p>
+                  <div class="power-grid">
+                    <label class="f" for="cs-font-ov">字型快速切換
+                      <select id="cs-font-ov">
+                        <option value="preset">依風格預設</option>
+                        <option value="mono">等寬數字（IBM Plex Mono）</option>
+                        <option value="sans">無襯線（Arial / Noto Sans）</option>
+                        <option value="office">Office（Calibri）</option>
+                        <option value="serif">學術襯線（Times New Roman）</option>
+                      </select>
+                    </label>
+                    <label class="f" for="cs-size">字級縮放
+                      <select id="cs-size">
+                        <option value="0.85">極小 (0.85×)</option>
+                        <option value="0.95">小 (0.95×)</option>
+                        <option value="1">標準 (1.0×)</option>
+                        <option value="1.15">中大 (1.15×)</option>
+                        <option value="1.3">大 (1.3×)</option>
+                        <option value="1.45">簡報特大 (1.45×)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="power-grid">
+                    <label class="f" for="cs-bg">匯出背景
+                      <select id="cs-bg">
+                        <option value="white">依風格底色</option>
+                        <option value="none">透明背景</option>
+                      </select>
+                    </label>
+                    <label class="f" for="cs-scale">PNG 解析度
+                      <select id="cs-scale">
+                        <option value="2">2×（螢幕簡報）</option>
+                        <option value="3">3×（期刊 300 dpi）</option>
+                        <option value="4">4×（高精 600 dpi）</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="row">
+                    <button class="btn ghost sm" id="cs-new" type="button">建立自訂配色風格</button>
+                    <button class="btn quiet sm" id="cs-edit" type="button" hidden style="color:var(--accent)">編輯</button>
+                    <button class="btn quiet sm" id="cs-del" type="button" hidden>刪除</button>
+                  </div>
+                  <div id="cs-editor" class="stack" hidden></div>
+                  <p class="hint">支援一鍵下載 PNG／SVG；每張結果卡片下方可微調 X／Y 座標軸範圍與刻度間距，並附帶對應的 Python seaborn 繪圖程式碼。</p>
+                </div>
+              </details>
+            </div>
+
+            <div id="results"></div>
+          </div>
+        </section>
+
+        <!-- ===================== 04 POWER ===================== -->
+        <section data-view="power" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 04 · SAMPLE SIZE &amp; POWER</div>
+              <h1>樣本數與檢定力規劃</h1>
+              <p>在收案前估計所需樣本數，以指定檢定力偵測預期效果量，納入流失率調整並即時繪製檢定力曲線與 R / Python 驗證腳本。</p>
+            </div>
+          </div>
+
+          <div class="cols">
+            <div class="panel stack">
+              <div class="seg" id="pw-type" role="group" aria-label="設計類型">
+                <button type="button" data-k="two" aria-pressed="true">兩組平均</button>
+                <button type="button" data-k="paired" aria-pressed="false">前後測</button>
+                <button type="button" data-k="corr" aria-pressed="false">相關</button>
+                <button type="button" data-k="prop" aria-pressed="false">兩組比例</button>
+              </div>
+              <div id="pw-fields" class="power-grid"></div>
+              <div class="power-grid">
+                <label class="f" for="pw-alpha">顯著水準 α
+                  <select id="pw-alpha">
+                    <option value="0.05" selected>.05</option>
+                    <option value="0.01">.01</option>
+                    <option value="0.1">.10</option>
+                  </select>
+                </label>
+                <label class="f" for="pw-power">檢定力 1 − β
+                  <select id="pw-power">
+                    <option value="0.8" selected>.80</option>
+                    <option value="0.85">.85</option>
+                    <option value="0.9">.90</option>
+                    <option value="0.95">.95</option>
+                  </select>
+                </label>
+                <label class="f" for="pw-attr">預期流失率（%）
+                  <input type="number" id="pw-attr" min="0" max="80" step="1" value="10">
+                </label>
+              </div>
+              <p class="hint">建議依據文獻或前導實驗估計效果量，而非直接套用預設「中效果」。</p>
+            </div>
+            <div class="stack">
+              <div class="panel stack" id="pw-out"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== 05 GUIDE ===================== -->
+        <section data-view="guide" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 05 · KNOWLEDGE ATLAS</div>
+              <h1>統計方法與軟體評比指南</h1>
+              <p>整合三位統計專家對 SPSS、R、Python、SAS、Stata、JASP、jamovi、JMP、Minitab、Excel 等軟體的評比，提供需求對照檢查、方法速查與個人化軟體挑選器。</p>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="panel stack">
+              <div class="row" style="justify-content:space-between">
+                <h2>統計軟體痛點與需求對照檢查</h2>
+                <div class="req-sum" id="req-sum"></div>
+              </div>
+              <p class="hint">對照三位專家（A：原整理、B：學術臨床企業、C：研究報告）提出的軟體缺點與期望，檢視本工作站的實作狀態。</p>
+              <div class="tblwrap" id="pain-table"></div>
+            </div>
+
+            <div class="panel stack">
+              <h2>生物統計方法速查表</h2>
+              <div class="tblwrap" id="method-table"></div>
+            </div>
+
+            <div class="panel stack">
+              <h2>該用哪一套統計軟體？</h2>
+              <p class="hint">勾選你的研究需求；「免費」與「不寫程式」為必要條件，其餘依契合度自動排序推薦。</p>
+              <div class="need-list" id="needs"></div>
+              <div id="soft-rec"></div>
+              <div class="soft-grid" id="soft-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== 06 LOG ===================== -->
+        <section data-view="log" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 06 · REPRODUCIBILITY LEDGER</div>
+              <h1>分析紀錄與重現腳本</h1>
+              <p>完整記錄每次資料清洗與統計分析步驟，並自動彙整成可重現的 R 與 Python（含 seaborn）完整腳本，搭配匯出的 data.csv 即可驗證所有數值。</p>
+            </div>
+            <div class="row">
+              <button class="btn sm" id="copy-r" type="button">複製完整 R 腳本</button>
+              <button class="btn ghost sm" id="copy-py" type="button">複製完整 Python 腳本</button>
+            </div>
+          </div>
+
+          <div class="cols">
+            <div class="panel stack">
+              <h2>重現資訊與資料指紋</h2>
+              <div id="repro" class="stack small"></div>
+            </div>
+            <div class="panel stack">
+              <h2>操作與分析歷程</h2>
+              <ol class="log" id="log-list"></ol>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== 07 PROJECT & TEAM REPORT STUDIO ===================== -->
+        <section data-view="team" hidden>
+          <div class="view-head">
+            <div>
+              <div class="view-kicker">STAGE 07 · COLLABORATIVE REPORT STUDIO</div>
+              <h1>研究專案與團隊報告工作區</h1>
+              <p>將資料集、分析結果與撰寫中的研究報告打包成專案，隨時從分析頁一鍵加入圖表與 APA 表格，並可匯出／匯入 <code>.bionova.json</code> 團隊協作檔或完整投稿 HTML 報告。</p>
+            </div>
+            <span class="source-chip" id="team-chip"><span class="dot"></span><span id="team-chip-txt">尚未開啟專案</span></span>
+          </div>
+
+          <div class="stack" id="team-on">
+            <div class="panel stack" id="proj-bar"></div>
+            <div class="cols">
+              <div class="stack">
+                <div class="panel stack">
+                  <h2>建立研究專案</h2>
+                  <label class="f" for="tp-name">專案名稱
+                    <input type="text" id="tp-name" placeholder="例如：114 生物統計期末臨床試驗分析">
+                  </label>
+                  <label class="f" for="tp-author">研究者／組員名稱
+                    <input type="text" id="tp-author" placeholder="例如：蘇芸晞">
+                  </label>
+                  <div class="row">
+                    <button class="btn sm" id="tp-create" type="button">以目前資料建立專案</button>
+                    <label class="btn ghost sm">
+                      匯入團隊專案 (.json)
+                      <input type="file" id="tp-import" accept=".json" hidden>
+                    </label>
+                  </div>
+                  <p class="hint">專案儲存在本機瀏覽器中；點擊「匯出專案包」即可傳給同組同學載入共同編修研究報告。</p>
+                </div>
+
+                <div class="panel stack">
+                  <h2>我的專案清單</h2>
+                  <div id="proj-list" class="stack"></div>
+                </div>
+              </div>
+
+              <div class="panel stack" id="report-panel"></div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+
+      <footer class="foot">
+        BioNova · 生物統計星圖工作站 v2.0 ｜ 所有統計運算皆於本機瀏覽器內完成，原始資料永不上傳；AI 助理僅接收欄位摘要或統計結果。正式投稿前建議搭配隨附之 R／Python／SPSS 語法交叉驗證。
+      </footer>
+    </div>
+  </div>
+
+  <!-- ==================== MY AI DIALOG ==================== -->
+  <dialog class="mx-dlg" id="ai-dlg" aria-labelledby="ai-dlg-t">
+    <div class="dlg-head">
+      <h2 id="ai-dlg-t">連接我的 AI 統計助理</h2>
+      <button class="hdr-btn" type="button" id="ai-close">關閉</button>
+    </div>
+    <div class="dlg-body">
+      <p class="small muted">選擇你使用的 AI 服務並貼上 API 金鑰。系統只會送出變數名稱、統計摘要與你的提問，<b>絕不送出原始資料</b>。</p>
+      <div class="prov-grid" id="prov-grid"></div>
+      <div id="ai-fields" class="stack" style="gap:10px"></div>
+      <div class="ai-status" id="ai-status" hidden></div>
+      <div class="row">
+        <button class="btn sm" id="ai-save" type="button">儲存並測試連線</button>
+        <button class="btn ghost sm" id="ai-forget" type="button">清除金鑰</button>
+      </div>
+      <details class="fold">
+        <summary>API 金鑰與隱私說明</summary>
+        <div class="fold-body small muted">
+          <p><b>訂閱方案（如 ChatGPT Plus）可直接用嗎？</b>網頁呼叫需使用各平台的開發者 API 金鑰；Google AI Studio 的 Gemini API 提供免費額度。</p>
+          <p><b>金鑰儲存在哪裡？</b>僅儲存在本機瀏覽器內（取消勾選「記住」時關閉分頁即自動清除），不會傳送至第三方伺服器。</p>
+        </div>
+      </details>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- SheetJS for Excel/ODS support -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- BioNova Modular Scripts -->
+  <script src="starfield.js"></script>
+  <script src="stat-engine.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
