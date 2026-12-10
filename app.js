@@ -84,23 +84,70 @@ function toggleTheme(e) {
 $("#theme-btn").addEventListener("click", toggleTheme);
 $("#mob-theme").addEventListener("click", toggleTheme);
 
-function closeMobileRail() { $("#rail").classList.remove("open"); $("#mob-overlay").classList.remove("show"); }
-$("#mob-menu").addEventListener("click", () => { $("#rail").classList.toggle("open"); $("#mob-overlay").classList.toggle("show"); });
-$("#mob-overlay").addEventListener("click", closeMobileRail);
+function syncRailAccess() {
+  $("#rail").inert = matchMedia("(max-width: 700px)").matches && !$("#rail").classList.contains("open");
+}
+function closeMobileRail() {
+  $("#rail").classList.remove("open");
+  $("#mob-overlay").classList.remove("show");
+  $("#mob-menu").setAttribute("aria-expanded", "false");
+  syncRailAccess();
+}
+$("#mob-menu").addEventListener("click", () => {
+  const open = $("#rail").classList.toggle("open");
+  $("#mob-overlay").classList.toggle("show", open);
+  $("#mob-menu").setAttribute("aria-expanded", String(open));
+  syncRailAccess();
+  if (open) $("#rail-nav a[aria-current=page]")?.focus();
+});
+$("#mob-overlay").addEventListener("click", () => { closeMobileRail(); $("#mob-menu").focus(); });
+matchMedia("(max-width: 700px)").addEventListener("change", closeMobileRail);
+syncRailAccess();
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("#rail").classList.contains("open")) {
+    closeMobileRail();
+    $("#mob-menu").focus();
+  }
+});
+
+/* Searchable method library uses the existing analysis-selection pipeline. */
+const methodDialog = $("#method-dlg");
+$("#method-open").addEventListener("click", () => {
+  $("#method-search").value = "";
+  filterMethodLibrary();
+  methodDialog.showModal();
+  $("#method-search").focus();
+});
+$("#method-close").addEventListener("click", () => methodDialog.close());
+methodDialog.addEventListener("click", e => {
+  if (e.target !== methodDialog) return;
+  const r = methodDialog.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) methodDialog.close();
+});
+function filterMethodLibrary() {
+  const q = $("#method-search").value.trim().toLocaleLowerCase();
+  let matches = 0;
+  $$("#stat-cat-menu .cat-group").forEach(group => {
+    let visible = 0;
+    const categoryMatch = group.querySelector(".cat-group-lbl").textContent.toLocaleLowerCase().includes(q);
+    $$(".cat-item", group).forEach(button => {
+      const match = categoryMatch || button.textContent.toLocaleLowerCase().includes(q);
+      button.hidden = !match;
+      if (match) visible++;
+    });
+    group.hidden = !visible;
+    matches += visible;
+  });
+  $("#method-no-match").hidden = matches > 0;
+}
+$("#method-search").addEventListener("input", filterMethodLibrary);
 
 /* ------------------------------------------------------------------ navigation & micro-motion */
 const VIEWS = ["data", "advisor", "analyze", "power", "guide", "log", "team"];
 const currentView = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : (S.vars.length ? "analyze" : "data"); };
 
-function moveNavInd() {
-  const nav = $("#rail-nav"), ind = $("#nav-ind");
-  if (!nav || !ind) return;
-  const cur = nav.querySelector('a[aria-current="page"]');
-  if (!cur) { ind.style.opacity = "0"; return; }
-  ind.style.opacity = "1";
-  ind.style.width = cur.offsetWidth + "px";
-  ind.style.transform = `translateX(${cur.offsetLeft}px)`;
-}
+// The active destination is highlighted directly in the vertical navigation.
+function moveNavInd() {}
 
 function syncCatHighlight() {
   $$("#stat-cat-menu .cat-item").forEach(btn => {
@@ -126,8 +173,12 @@ function route() {
   });
   $$("#rail-nav a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
   closeMobileRail();
+  const titles = { data: "資料管理", advisor: "方法顧問", analyze: "分析與繪圖", power: "樣本數規劃", guide: "統計方法指南", log: "分析歷程", team: "研究報告" };
+  $("#workspace-title").textContent = titles[v];
+  document.title = `${titles[v]} · BioNova 生物統計星圖工作站`;
   requestAnimationFrame(moveNavInd);
   enterView(v);
+  window.scrollTo({ top: 0, behavior: "instant" });
   if (v === "log") renderLog();
   if (v === "team") renderProjects();
 }
@@ -411,6 +462,8 @@ function doOp(op) {
 let EDIT = null;
 function refreshData() {
   const N = S.rows.length, names = S.vars.map(v => v.name), has = names.length > 0;
+  $("#overview-rows").textContent = N.toLocaleString();
+  $("#overview-vars").textContent = names.length;
   $("#data-empty").hidden = has;
   $("#data-main").hidden = !has;
   renderL2W(); renderMerge();
@@ -839,7 +892,7 @@ function axisPanel(r) {
     <div class="sec-title" style="margin:0">Y 軸（縱軸）</div><div class="axis-grid">${f("y", "min", "最小值")}${f("y", "max", "最大值")}${f("y", "step", "刻度間距")}</div>
     <div class="sec-title" style="margin:6px 0 0">X 軸（數值橫軸，如散佈圖、直方圖）</div><div class="axis-grid">${f("x", "min", "最小值")}${f("x", "max", "最大值")}${f("x", "step", "刻度間距")}</div>
     <div class="row"><button class="btn sm" type="button" data-axapply="${r.id}">套用座標軸</button><button class="btn ghost sm" type="button" data-axreset="${r.id}">恢復自動</button></div>
-    <p class="hint">空白代表自動。字型、字級與配色在左側「Seaborn 與出版級繪圖微調」即時設定，下載 PNG／SVG 皆套用此參數。</p></div></details>`;
+    <p class="hint">空白代表自動。字型、字級與配色在上方「進階圖表設定」即時設定，下載 PNG／SVG 皆套用此參數。</p></div></details>`;
 }
 
 function rerunCharts(r) {
@@ -858,23 +911,26 @@ function renderResult(r) {
       <div class="row">
         <span class="meta">n = ${r.n}${r.excluded > 0 ? `（排除 ${r.excluded} 筆缺失）` : ""}</span>
         <button class="btn ghost sm" type="button" data-addrep="${r.id}">加入報告</button>
-        <button class="btn ghost sm" type="button" data-copy-word="${r.id}">Word</button>
-        <button class="btn ghost sm" type="button" data-dl-tex="${r.id}">LaTeX</button>
-        <button class="btn ghost sm" type="button" data-dl-md="${r.id}">MD</button>
+        <details class="exp-menu"><summary class="btn ghost sm">匯出</summary><div class="exp-drop">
+          <button type="button" data-copy-word="${r.id}">Word 文件</button>
+          <button type="button" data-dl-tex="${r.id}">LaTeX 表格</button>
+          <button type="button" data-dl-md="${r.id}">Markdown 報告</button>
+        </div></details>
         <button class="btn quiet sm" type="button" data-remove="${r.id}">移除</button>
       </div>
     </div>
     <div class="rbody">
       <p class="headline">${r.headline}</p>
       ${r.fixes && r.fixes.length ? `<div class="autofix-card-bar">${r.fixes.map((fxItem, idx) => `<button class="btn sm" type="button" data-resfix="${r.id}:${idx}">${esc(fxItem.label)}</button>`).join("")}</div>` : ""}
-      <section><div class="sec-title">前提假設與資料診斷</div><ul class="checks">${r.checks.map(c => `<li><span class="pill ${c.s}">${pillTxt[c.s]}</span><span><b>${c.name}</b>：${c.text}</span></li>`).join("")}</ul></section>
-      <div class="res-grid"><div class="stack">${r.tables.join("")}</div><div class="stack">${r.charts.join("")}</div></div>
-      ${r.charts.length ? axisPanel(r) : ""}
-      ${r.plan ? `<p class="plan">${r.plan}</p>` : ""}
-      <div class="bento-2">
+      <details class="fold result-diagnostics"><summary>前提假設與資料診斷</summary><div class="fold-body"><ul class="checks">${r.checks.map(c => `<li><span class="pill ${c.s}">${pillTxt[c.s]}</span><span><b>${c.name}</b>：${c.text}</span></li>`).join("")}</ul></div></details>
+      <div class="res-grid${r.charts.length ? "" : " no-figures"}"><div class="stack result-figures">${r.charts.join("")}${r.charts.length ? axisPanel(r) : ""}</div>
+        <div class="stack result-summary">
         <section class="apa-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">APA 格式報告文字</div><button class="btn ghost sm" type="button" data-copy-apa="${r.id}">複製文字</button></div><p class="apa-text" id="apa-${r.id}">${r.apa}</p></section>
         <section class="ai-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">AI 白話解讀</div><button class="btn ghost sm" type="button" data-ai-explain="${r.id}">✦ 請 AI 白話解讀</button></div><p class="ai-out" id="ai-${r.id}"${r.aiText ? "" : " hidden"}>${esc(r.aiText || "")}</p><p class="hint">僅傳送此卡統計摘要，不傳送原始資料。</p></section>
+        </div>
       </div>
+      <details class="fold result-tables"><summary>完整統計表格 · ${r.tables.length} 組結果</summary><div class="fold-body stack">${r.tables.join("")}</div></details>
+      ${r.plan ? `<p class="plan">${r.plan}</p>` : ""}
       <details class="fold"><summary>在其他軟體重現（R、Python + Seaborn、SPSS、Stata、SAS）</summary><div class="fold-body">
         <div class="row" style="justify-content:space-between"><div class="code-tabs" role="tablist">${TABS.map((k, i) => `<button type="button" role="tab" aria-selected="${i === 0}" data-ctab="${r.id}:${k}">${k === "Python" ? "Python + Seaborn" : k}</button>`).join("")}</div><button class="btn ghost sm" type="button" data-copy-code="${r.id}">複製程式碼</button></div>
         <pre class="code" id="code-${r.id}">${esc(PRE.R + "\n" + r.code.R)}</pre>
@@ -890,20 +946,25 @@ function renderResult(r) {
 
 function renderResults() {
   const box = $("#results");
+  $("#overview-results").textContent = S.results.length;
+  $("#results-total").textContent = S.results.length;
+  const badge = $("#res-count");
+  badge.textContent = S.results.length;
+  badge.hidden = !S.results.length;
   box.innerHTML = S.results.length ? S.results.map(renderResult).join("") :
-    S.vars.length ? `<div class="panel stack empty-state"><h2>準備好執行分析了</h2><p class="muted">在左側選擇統計方法與變數後點擊「執行統計分析」，或到方法顧問取得建議。</p></div>`
+    S.vars.length ? `<div class="panel stack empty-state"><h2>準備好執行分析了</h2><p class="muted">在上方選擇統計方法與變數後點擊「執行分析」，或到方法顧問取得建議。</p></div>`
       : `<div class="panel stack empty-state"><h2>請先載入資料</h2><p class="muted">上傳 CSV / Excel 或先使用內建的生統臨床範例。</p><div class="row"><a class="btn" href="#data">前往資料匯入</a><button class="btn ghost load-sample-bio" type="button">載入生統臨床範例</button></div></div>`;
 }
 
 /* ---- AI Explain & Recommend ---- */
 function plainOf(r) {
   const el = $("#res-" + r.id); if (!el) return r.title;
-  return [r.title, el.querySelector(".headline").innerText, "假設檢查：", ...[...el.querySelectorAll("ul.checks li")].map(li => "- " + li.innerText.replace(/\s+/g, " ")), "APA：" + el.querySelector(".apa-text").innerText].join("\n");
+  return [r.title, el.querySelector(".headline").textContent, "假設檢查：", ...[...el.querySelectorAll("ul.checks li")].map(li => "- " + li.textContent.replace(/\s+/g, " ")), "APA：" + el.querySelector(".apa-text").textContent].join("\n");
 }
 async function aiExplain(id, btn) {
   const r = S.results.find(x => x.id === id), out = $("#ai-" + id); if (!r || !out) return;
   if (!aiReady()) { $("#ai-open").click(); return; }
-  const tablesTxt = [...$("#res-" + id).querySelectorAll("table.apa")].map(tb => [...tb.rows].map(row => [...row.cells].map(c => c.innerText.replace(/\s+/g, " ")).join(" | ")).join("\n")).join("\n\n");
+  const tablesTxt = [...$("#res-" + id).querySelectorAll("table.apa")].map(tb => [...tb.rows].map(row => [...row.cells].map(c => c.textContent.replace(/\s+/g, " ")).join(" | ")).join("\n")).join("\n\n");
   const prompt = `你是一位親切的生物統計專家。請用繁體中文、4 到 6 句連貫段落（不用 Markdown 條列）解釋以下統計結果：先講核心結論與臨床／實務意義，再說明假設檢查與研究限制。僅使用下方數字，不可編造。\n\n方法：${METHODS[r.method].name}\n${plainOf(r)}\n\n表格：\n${tablesTxt}`;
   btn.disabled = true; out.hidden = false; out.textContent = "思考中…";
   try {
@@ -934,7 +995,7 @@ function validateRec(method, params) {
 $("#ai-ask").addEventListener("click", async () => {
   const q = $("#ai-q").value.trim(), box = $("#ai-rec"), btn = $("#ai-ask");
   if (!q) { box.innerHTML = `<p class="err">請先輸入你的研究問題。</p>`; return; }
-  if (!aiReady()) { box.innerHTML = `<p class="err">尚未連接 AI，請先點左側「連接我的 AI」設定 API 金鑰。</p>`; $("#ai-open").click(); return; }
+  if (!aiReady()) { box.innerHTML = `<p class="err">尚未連接 AI，請先點上方「AI 助理」設定 API 金鑰。</p>`; $("#ai-open").click(); return; }
   const list = Object.entries(METHODS).map(([k, m]) => `${k}：${m.name}；參數 ${JSON.stringify(Object.fromEntries(m.fields.map(f => [f.k, f.factors ? '[{"name":"因素","items":[數值]}]' : (f.multi ? "[變數陣列]" : "變數名稱")])))}`).join("\n");
   const prompt = `你是生物統計顧問。依研究問題與變數清單選出最適合的 method 與 params（只能用清單中變數名）。回傳 JSON：{"method":"代號或none","params":{...},"reason":"繁體中文理由","caution":"注意事項"}\n\n可用方法：\n${list}\n\n變數清單：\n${varMeta()}\n\n研究問題：${q}`;
   btn.disabled = true; box.innerHTML = `<p class="hint">AI 正在分析研究設計…</p>`;
@@ -1027,8 +1088,8 @@ $("#dl-data-xlsx").addEventListener("click", () => {
 
 /* ---- Multi-Format Result Exporters: Word (.doc), LaTeX (.tex), Markdown (.md), JSON, PDF Print ---- */
 function htmlTableToMD(tblEl) {
-  const cap = tblEl.querySelector("caption")?.innerText?.trim();
-  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => td.innerText.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
+  const cap = tblEl.querySelector("caption")?.textContent?.trim();
+  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => td.textContent.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
   if (!rows.length) return "";
   const lines = [];
   if (cap) lines.push(`#### ${cap}\n`);
@@ -1039,8 +1100,8 @@ function htmlTableToMD(tblEl) {
 }
 function texEsc(s) { return String(s).replace(/\\/g, "\\textbackslash{}").replace(/([%&#_{}$])/g, "\\$1").replace(/~/g, "\\textasciitilde{}"); }
 function htmlTableToLaTeX(tblEl) {
-  const cap = tblEl.querySelector("caption")?.innerText?.trim() || "Statistical Results";
-  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => texEsc(td.innerText.replace(/\s+/g, " ").trim())));
+  const cap = tblEl.querySelector("caption")?.textContent?.trim() || "Statistical Results";
+  const rows = [...tblEl.rows].map(tr => [...tr.cells].map(td => texEsc(td.textContent.replace(/\s+/g, " ").trim())));
   if (!rows.length) return "";
   const cols = rows[0].length, align = "l" + "r".repeat(Math.max(0, cols - 1));
   return `\\begin{table}[htbp]\n\\centering\n\\caption{${texEsc(cap)}}\n\\begin{tabular}{${align}}\n\\toprule\n${rows[0].join(" & ")} \\\\\n\\midrule\n${rows.slice(1).map(r => r.join(" & ") + " \\\\").join("\n")}\n\\bottomrule\n\\end{tabular}\n\\end{table}`;
@@ -1048,13 +1109,13 @@ function htmlTableToLaTeX(tblEl) {
 function resultToMD(r) {
   const art = $("#res-" + r.id);
   const tbs = art ? [...art.querySelectorAll("table.apa")].map(htmlTableToMD).join("\n\n") : "";
-  const apa = art ? $("#apa-" + r.id).innerText : r.apa.replace(/<[^>]+>/g, "");
-  return `## ${r.title}\n\n> ${art ? art.querySelector(".headline").innerText : r.headline}\n\n${tbs}\n\n**APA 報告文字**：${apa}\n\n**假設檢查**：\n${r.checks.map(c => `- [${pillTxt[c.s]}] **${c.name}**：${c.text.replace(/<[^>]+>/g, "")}`).join("\n")}\n`;
+  const apa = art ? $("#apa-" + r.id).textContent : r.apa.replace(/<[^>]+>/g, "");
+  return `## ${r.title}\n\n> ${art ? art.querySelector(".headline").textContent : r.headline}\n\n${tbs}\n\n**APA 報告文字**：${apa}\n\n**假設檢查**：\n${r.checks.map(c => `- [${pillTxt[c.s]}] **${c.name}**：${c.text.replace(/<[^>]+>/g, "")}`).join("\n")}\n`;
 }
 function resultToLaTeX(r) {
   const art = $("#res-" + r.id);
   const tbs = art ? [...art.querySelectorAll("table.apa")].map(htmlTableToLaTeX).join("\n\n") : "";
-  const apa = art ? $("#apa-" + r.id).innerText : r.apa.replace(/<[^>]+>/g, "");
+  const apa = art ? $("#apa-" + r.id).textContent : r.apa.replace(/<[^>]+>/g, "");
   return `% === ${r.title} ===\n\\section*{${texEsc(r.title)}}\n${tbs}\n\n\\noindent\\textbf{APA 報告文字：} ${texEsc(apa)}\n`;
 }
 
@@ -1101,9 +1162,17 @@ $("#dl-xlsx").addEventListener("click", () => {
   if (!S.results.length) { toast("尚無分析結果"); return; }
   const wb = XLSX.utils.book_new(), used = new Set();
   [...S.results].reverse().forEach(r => {
-    const ws = XLSX.utils.aoa_to_sheet([[r.title], [$("#res-" + r.id + " .headline").innerText], []]);
-    $$("#res-" + r.id + " table.apa").forEach(tb => { XLSX.utils.sheet_add_dom(ws, tb, { origin: -1 }); XLSX.utils.sheet_add_aoa(ws, [[""]], { origin: -1 }); });
-    XLSX.utils.sheet_add_aoa(ws, [["APA 報告文字"], [$("#apa-" + r.id).innerText]], { origin: -1 });
+    const ws = XLSX.utils.aoa_to_sheet([[r.title], [$("#res-" + r.id + " .headline").textContent], []]);
+    $$("#res-" + r.id + " table.apa").forEach(tb => {
+      // textContent also reads tables inside a collapsed disclosure.
+      const rows = [...tb.rows].map(row => [...row.cells].map(cell => {
+        const text = cell.textContent.replace(/\s+/g, " ").trim();
+        return /^-?(?:\d+\.?\d*|\.\d+)$/.test(text) && Number.isFinite(+text) ? +text : text;
+      }));
+      XLSX.utils.sheet_add_aoa(ws, rows, { origin: -1 });
+      XLSX.utils.sheet_add_aoa(ws, [[""]], { origin: -1 });
+    });
+    XLSX.utils.sheet_add_aoa(ws, [["APA 報告文字"], [$("#apa-" + r.id).textContent]], { origin: -1 });
     let name = `#${String(r.id).padStart(2, "0")} ${METHODS[r.method].name}`.replace(/[\[\]:*?\/\\']/g, "").slice(0, 31);
     while (used.has(name)) name = name.slice(0, 28) + "_" + used.size; used.add(name);
     XLSX.utils.book_append_sheet(wb, ws, name);
@@ -1341,7 +1410,7 @@ function addResultToProject(r) {
     PROJS.unshift(p); CUR_PID = p.id;
   }
   const svgs = $$("#res-" + r.id + " svg.chart").map(s => exportSVG(s));
-  p.blocks.push({ kind: "result", title: r.title, headline: $("#res-" + r.id + " .headline").innerText, apa: r.apa, tablesHtml: r.tables.map(wordify).join(""), svgs, note: r.aiText || "" });
+  p.blocks.push({ kind: "result", title: r.title, headline: $("#res-" + r.id + " .headline").textContent, apa: r.apa, tablesHtml: r.tables.map(wordify).join(""), svgs, note: r.aiText || "" });
   p.updated = today(); saveProjs(); renderProjects();
   toast(`已加入專案「${p.name}」報告`);
 }
@@ -1470,8 +1539,9 @@ document.addEventListener("click", async e => {
     return;
   }
 
-  // Quick-select method from left floating biostatistics category rail
+  // Quick-select method from the searchable method library
   if (b.dataset.quickMethod) {
+    if (methodDialog.open) methodDialog.close();
     const m = b.dataset.quickMethod;
     formState = { method: m, p: smartParamsFor(m) };
     renderForm();
@@ -1607,3 +1677,14 @@ try { runAnalysis("rm", { times: ["基準期HbA1c", "第8週HbA1c", "第16週HbA
 if (!location.hash) location.hash = "analyze";
 route();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavInd);
+
+/* Print all result details, then restore the visitor's disclosure choices. */
+let printDisclosureState = [];
+addEventListener("beforeprint", () => {
+  printDisclosureState = $$("#results details").map(details => [details, details.open]);
+  printDisclosureState.forEach(([details]) => { details.open = true; });
+});
+addEventListener("afterprint", () => {
+  printDisclosureState.forEach(([details, open]) => { details.open = open; });
+  printDisclosureState = [];
+});
