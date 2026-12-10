@@ -1,10 +1,10 @@
 /* ==========================================================================
-   BioNova Celestial Observatory Canvas
-   Fine champagne-gold astrolabe rings + drifting starlight + subtle cursor resonance
+   BioNova Sci-Fi Starfield & Constellation Micro-Interactions
+   Deep-space twinkling stars, cyan cursor constellation links & shooting stars
    ========================================================================== */
 "use strict";
 
-(function initBioNovaObservatoryCanvas() {
+(function initBioNovaSciFiStars() {
   const RMOT = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canvas = document.getElementById("starfield");
   if (!canvas) return;
@@ -12,18 +12,17 @@
 
   let W = 0, H = 0, dpr = 1;
   let stars = [];
+  let meteors = [];
   let mouse = { x: -9999, y: -9999, tx: 0, ty: 0, cx: 0, cy: 0 };
   let active = true;
   let rafId = null;
-  let angle = 0;
 
-  // Warm champagne gold, ivory starlight, soft pearl teal
   const COLORS = [
-    [245, 241, 232], // warm ivory
-    [245, 241, 232],
-    [223, 193, 134], // champagne gold
-    [238, 217, 174], // soft brass
-    [134, 212, 198]  // muted seafoam pearl
+    [226, 242, 255], // crisp ice-white starlight
+    [226, 242, 255],
+    [56, 189, 248],  // electric sky cyan
+    [45, 212, 191],  // bioluminescent teal
+    [129, 140, 248]  // cosmic indigo
   ];
 
   function resize() {
@@ -33,140 +32,85 @@
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.min(130, Math.max(50, Math.round((W * H) / 15000)));
+    const count = Math.min(150, Math.max(60, Math.round((W * H) / 13000)));
     stars = Array.from({ length: count }, () => {
       const z = 0.25 + Math.random() * 0.85;
       return {
         x: Math.random() * W,
         y: Math.random() * H,
-        r: 0.45 + z * 1.05,
+        r: 0.5 + z * 1.15,
         z,
-        vy: -0.02 - Math.random() * 0.04 * z,
-        vx: (Math.random() - 0.5) * 0.025 * z,
+        vx: (Math.random() - 0.5) * 0.06 * z,
+        vy: -0.025 - Math.random() * 0.055 * z,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.006 + Math.random() * 0.014,
+        speed: 0.008 + Math.random() * 0.018,
         col: COLORS[Math.floor(Math.random() * COLORS.length)]
       };
     });
   }
 
-  function drawAstrolabe(isLight) {
-    // Signature etched astronomical astrolabe dial in upper-right cosmos
-    const cx = W * 0.86 + mouse.cx * -14;
-    const cy = H * 0.22 + mouse.cy * -10;
-    const baseR = Math.min(W, H) * 0.34;
-    const strokeCol = isLight ? "140, 110, 62" : "223, 193, 134";
-
-    ctx.save();
-    ctx.translate(cx, cy);
-
-    // Outer dashed ecliptic ring (slow rotation)
-    ctx.save();
-    ctx.rotate(angle);
-    ctx.strokeStyle = `rgba(${strokeCol}, ${isLight ? 0.1 : 0.085})`;
-    ctx.lineWidth = 0.9;
-    ctx.setLineDash([2, 8]);
-    ctx.beginPath();
-    ctx.arc(0, 0, baseR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Degree tick marks around middle ring
-    ctx.setLineDash([]);
-    ctx.strokeStyle = `rgba(${strokeCol}, ${isLight ? 0.11 : 0.095})`;
-    const rTick = baseR * 0.78;
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      const len = i % 4 === 0 ? 9 : 4;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * rTick, Math.sin(a) * rTick);
-      ctx.lineTo(Math.cos(a) * (rTick + len), Math.sin(a) * (rTick + len));
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Counter-rotating inner orbital ellipse
-    ctx.save();
-    ctx.rotate(-angle * 1.4 - 0.45);
-    ctx.strokeStyle = `rgba(${strokeCol}, ${isLight ? 0.09 : 0.075})`;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, baseR * 0.62, baseR * 0.36, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Orbiting golden star node
-    const ox = Math.cos(angle * 3.2) * baseR * 0.62;
-    const oy = Math.sin(angle * 3.2) * baseR * 0.36;
-    ctx.fillStyle = `rgba(${strokeCol}, ${isLight ? 0.45 : 0.65})`;
-    ctx.beginPath();
-    ctx.arc(ox, oy, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Subtle crosshair meridian lines
-    ctx.strokeStyle = `rgba(${strokeCol}, ${isLight ? 0.06 : 0.05})`;
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.moveTo(-baseR * 1.15, 0); ctx.lineTo(baseR * 1.15, 0);
-    ctx.moveTo(0, -baseR * 1.15); ctx.lineTo(0, baseR * 1.15);
-    ctx.stroke();
-
-    ctx.restore();
+  function spawnMeteor() {
+    if (meteors.length >= 2) return;
+    meteors.push({
+      x: Math.random() * W * 0.8 + W * 0.15,
+      y: Math.random() * H * 0.32,
+      vx: -4.8 - Math.random() * 3.0,
+      vy: 2.2 + Math.random() * 1.8,
+      life: 0,
+      maxLife: 36 + Math.random() * 20
+    });
   }
 
+  let tick = 0;
   function frame() {
     if (!active || document.hidden) { rafId = null; return; }
+    tick++;
     ctx.clearRect(0, 0, W, H);
-    angle += 0.00055;
-
     mouse.cx += (mouse.tx - mouse.cx) * 0.04;
     mouse.cy += (mouse.ty - mouse.cy) * 0.04;
 
     const isLight = document.documentElement.dataset.theme === "light";
-    drawAstrolabe(isLight);
-
     const near = [];
+
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       s.x += s.vx; s.y += s.vy;
-      if (s.y < -8) { s.y = H + 8; s.x = Math.random() * W; }
-      if (s.x < -8) s.x = W + 8;
-      if (s.x > W + 8) s.x = -8;
+      if (s.x < -10) s.x = W + 10;
+      if (s.x > W + 10) s.x = -10;
+      if (s.y < -10) s.y = H + 10;
+      if (s.y > H + 10) s.y = -10;
       s.phase += s.speed;
 
-      const px = s.x + mouse.cx * s.z * 14;
-      const py = s.y + mouse.cy * s.z * 10;
-      const alpha = (0.2 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase))) * (isLight ? 0.45 : 1);
-      const [r, g, b] = isLight ? [154, 118, 60] : s.col;
+      const px = s.x + mouse.cx * s.z * 16;
+      const py = s.y + mouse.cy * s.z * 12;
+      const alpha = (0.24 + 0.62 * (0.5 + 0.5 * Math.sin(s.phase))) * (isLight ? 0.45 : 1);
+      const [r, g, b] = isLight ? [14, 165, 233] : s.col;
 
       ctx.beginPath();
       ctx.arc(px, py, s.r, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
       ctx.fill();
 
-      // Delicate 4-point star glint for the brightest gold stars
-      if (s.r > 1.32 && !isLight) {
-        ctx.strokeStyle = `rgba(${r},${g},${b},${(alpha * 0.35).toFixed(3)})`;
-        ctx.lineWidth = 0.6;
-        const gl = s.r * 3.4;
+      if (s.r > 1.35 && !isLight) {
         ctx.beginPath();
-        ctx.moveTo(px - gl, py); ctx.lineTo(px + gl, py);
-        ctx.moveTo(px, py - gl); ctx.lineTo(px, py + gl);
-        ctx.stroke();
+        ctx.arc(px, py, s.r * 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${r},${g},${b},${(alpha * 0.16).toFixed(3)})`;
+        ctx.fill();
       }
 
       const dx = px - mouse.x, dy = py - mouse.y;
-      if (dx * dx + dy * dy < 155 * 155) near.push({ x: px, y: py });
+      if (dx * dx + dy * dy < 170 * 170) near.push({ x: px, y: py });
     }
 
-    // Subtle warm champagne constellation threads near cursor
-    if (near.length > 1 && near.length <= 12) {
-      ctx.lineWidth = 0.65;
+    // Sci-fi cyan constellation web around cursor
+    if (near.length > 1 && near.length <= 15) {
+      ctx.lineWidth = 0.75;
       for (let i = 0; i < near.length; i++) {
         for (let j = i + 1; j < near.length; j++) {
           const d = Math.hypot(near[i].x - near[j].x, near[i].y - near[j].y);
-          if (d < 110) {
-            const a = (1 - d / 110) * (isLight ? 0.14 : 0.24);
-            ctx.strokeStyle = `rgba(223, 193, 134, ${a.toFixed(3)})`;
+          if (d < 120) {
+            const a = (1 - d / 120) * (isLight ? 0.16 : 0.28);
+            ctx.strokeStyle = `rgba(56, 189, 248, ${a.toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(near[i].x, near[i].y);
             ctx.lineTo(near[j].x, near[j].y);
@@ -174,6 +118,26 @@
           }
         }
       }
+    }
+
+    // Crisp shooting star streak
+    if (!isLight && tick % 340 === 0 && Math.random() < 0.7) spawnMeteor();
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      m.x += m.vx; m.y += m.vy; m.life++;
+      const prog = m.life / m.maxLife;
+      const alpha = Math.sin(prog * Math.PI) * 0.78;
+      const grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 11, m.y - m.vy * 11);
+      grad.addColorStop(0, `rgba(240, 249, 255, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.4, `rgba(56, 189, 248, ${(alpha * 0.55).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(m.x - m.vx * 11, m.y - m.vy * 11);
+      ctx.stroke();
+      if (m.life >= m.maxLife) meteors.splice(i, 1);
     }
 
     rafId = requestAnimationFrame(frame);
@@ -188,7 +152,7 @@
     active = !!on;
     document.body.classList.toggle("stars-off", !active);
     const btn = document.getElementById("stars-btn");
-    if (btn) btn.textContent = active ? "星盤開" : "星盤關";
+    if (btn) btn.textContent = active ? "✦ 星空" : "無星空";
     try { localStorage.setItem("bionova-stars", active ? "1" : "0"); } catch (e) {}
     if (active) start();
     else if (rafId) { cancelAnimationFrame(rafId); rafId = null; }

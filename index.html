@@ -7,7 +7,7 @@
   <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、12 大統計檢定與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -26,16 +26,23 @@
   <!-- ==================== FLOATING TOP NAVIGATION DOCK ==================== -->
   <header class="top-dock-wrap">
     <div class="top-dock">
-      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計星盤">
+      <a class="brand-inline" href="#analyze" aria-label="BioNova 生物統計星圖">
         <svg class="brand-crest" viewBox="0 0 36 36" aria-hidden="true">
-          <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="18" cy="18" r="11.5" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1"/>
-          <path d="M7 23 C12 23 13.5 11.5 18 11.5 S24 23 29 23" fill="none" stroke="#DFC186" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M18 6 L19.2 9.2 L22.4 10.4 L19.2 11.6 L18 14.8 L16.8 11.6 L13.6 10.4 L16.8 9.2 Z" fill="#F3DDB0"/>
+          <defs>
+            <linearGradient id="bn-g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#38BDF8"/>
+              <stop offset="55%" stop-color="#2DD4BF"/>
+              <stop offset="100%" stop-color="#818CF8"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="rgba(8,15,32,0.9)" stroke="url(#bn-g)" stroke-width="1.4"/>
+          <path d="M7 24 C12 24 13.5 11 18 11 S24 24 29 24" fill="none" stroke="url(#bn-g)" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="18" cy="11" r="2.3" fill="#38BDF8"/>
+          <circle cx="27" cy="11" r="1.2" fill="#A78BFA"/>
         </svg>
         <div class="brand-txt">
           <span class="brand-name">BioNova</span>
-          <span class="brand-tag">OBSERVATORY</span>
+          <span class="brand-tag">BIOSTAT LAB</span>
         </div>
       </a>
 
@@ -338,23 +345,23 @@
               <svg class="hero-wave" viewBox="0 0 210 54" aria-hidden="true">
                 <defs>
                   <linearGradient id="gw" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stop-color="#DFC186" stop-opacity="0"/>
-                    <stop offset="35%" stop-color="#DFC186" stop-opacity=".85"/>
-                    <stop offset="65%" stop-color="#6EE7C8" stop-opacity=".75"/>
-                    <stop offset="100%" stop-color="#6EE7C8" stop-opacity="0"/>
+                    <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+                    <stop offset="35%" stop-color="#38BDF8" stop-opacity=".95"/>
+                    <stop offset="65%" stop-color="#818CF8" stop-opacity=".9"/>
+                    <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
                   </linearGradient>
                   <linearGradient id="gw-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#DFC186" stop-opacity=".18"/>
-                    <stop offset="100%" stop-color="#DFC186" stop-opacity="0"/>
+                    <stop offset="0%" stop-color="#38BDF8" stop-opacity=".22"/>
+                    <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
                   </linearGradient>
                 </defs>
-                <line x1="12" y1="44" x2="198" y2="44" stroke="rgba(223,193,134,.22)" stroke-width="1"/>
-                <line x1="105" y1="8" x2="105" y2="44" stroke="rgba(223,193,134,.35)" stroke-width="1" stroke-dasharray="2 3"/>
+                <line x1="12" y1="44" x2="198" y2="44" stroke="rgba(56,189,248,.22)" stroke-width="1"/>
+                <line x1="105" y1="8" x2="105" y2="44" stroke="rgba(129,140,248,.4)" stroke-width="1" stroke-dasharray="2 3"/>
                 <path d="M12 44 C48 44 72 10 105 10 C138 10 162 44 198 44 Z" fill="url(#gw-fill)"/>
-                <path class="wave-stroke" d="M12 44 C48 44 72 10 105 10 C138 10 162 44 198 44" fill="none" stroke="url(#gw)" stroke-width="1.8" stroke-linecap="round"/>
-                <circle cx="105" cy="10" r="2.8" fill="#F3DDB0"/>
-                <circle cx="67" cy="29" r="1.8" fill="#DFC186" fill-opacity=".8"/>
-                <circle cx="143" cy="29" r="1.8" fill="#6EE7C8" fill-opacity=".8"/>
+                <path class="wave-stroke" d="M12 44 C48 44 72 10 105 10 C138 10 162 44 198 44" fill="none" stroke="url(#gw)" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="105" cy="10" r="2.8" fill="#38BDF8"/>
+                <circle cx="67" cy="29" r="1.8" fill="#2DD4BF" fill-opacity=".9"/>
+                <circle cx="143" cy="29" r="1.8" fill="#A78BFA" fill-opacity=".9"/>
               </svg>
               <div class="row export-bar">
                 <span class="source-chip"><span class="dot"></span><span class="src-label-2">尚未載入資料</span></span>
