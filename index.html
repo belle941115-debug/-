@@ -7,8 +7,8 @@
   <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、17 種統計方法與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&family=Oxanium:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css?v=starlight-2">
 </head>
 <body>
   <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
@@ -244,6 +244,7 @@
         <!-- ===================== 03 ANALYZE & SEABORN PLOT STUDIO ===================== -->
         <section data-view="analyze" hidden>
           <div class="observatory-hero">
+            <canvas id="hero-starfield" aria-hidden="true"></canvas>
             <div class="hero-copy">
               <div class="view-kicker"><span class="tiny-star">✦</span> YOUR BIOSTATISTICS OBSERVATORY</div>
               <h1>讓數據，<br>成為你的<span>發現。</span></h1>
@@ -668,7 +669,7 @@
   <!-- SheetJS for Excel/ODS support -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- BioNova Modular Scripts -->
-  <script src="starfield.js"></script>
+  <script src="starfield.js?v=starlight-2"></script>
   <script src="stat-engine.js"></script>
   <script src="charts.js"></script>
   <script src="app.js"></script>
