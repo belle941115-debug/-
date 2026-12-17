@@ -61,3 +61,37 @@ test('empty and all-missing data do not produce NaN or delete unrelated rows', (
   assert.equal(audit.missingRate, 100); assert.equal(audit.completeRows, 0);
   assert.deepEqual(D.apply(all, D.plan(audit, 'missing', vars.map(v => v.name))), []);
 });
+test('an entirely missing column can be dropped without deleting one observation or changing its neighbours', () => {
+  const data = rows.map(r => ({ ...r, a:'NA' })), original = structuredClone(data);
+  const a = D.audit(data,vars);
+  const issue = D.review(a,data).find(x=>x.column==='a');
+  assert.deepEqual(issue.indices,[0,1,2,3,4]);
+  assert.equal(D.safeToDelete(data,issue.indices),false);
+  assert.equal(D.safeToDelete(data,[1,2]),true);
+  const dropped = D.changeColumn(data,vars,'a','drop');
+  assert.deepEqual(dropped.rows,data.map(({a,...rest})=>rest));
+  assert.deepEqual(dropped.vars,[vars[0],vars[2]]);
+  assert.deepEqual(data,original);
+  assert.equal(D.changeColumn(data,[vars[0]],'id','drop'),null);
+  assert.equal(D.safeToDelete([data[0]],[0]),false);
+});
+test('exclusion is reversible without changing values and removes only associated issues', () => {
+  const x=D.changeColumn(rows,vars,'b','exclude');
+  assert.equal(x.rows,rows);
+  assert.equal(D.review(D.audit(rows,x.vars),rows).some(i=>i.column==='b'),false);
+  assert.deepEqual(D.changeColumn(rows,x.vars,'b','include'),{rows,vars});
+});
+test('one decision per cell even for a sentinel which also appears in the IQR scan', () => {
+  const audit=D.audit(rows,vars,new Set(),{a:[0,2]});
+  const queue=D.review(audit,rows);
+  assert.deepEqual(queue.filter(x=>x.column==='a').map(x=>[x.issue,x.indices]),[['missing',[1]],['sentinel',[2]],['outlier',[0]]]);
+  const p=D.plan(D.reviewAudit(audit),'outlier',['a'],'mark');
+  assert.deepEqual(p.indices,[0]);
+  assert.equal(D.apply(rows,p)[2].a,'-99');
+  assert.deepEqual(audit.issues.outlier.rows,[0,2]);
+});
+test('a new value in the same problem location does not inherit a previous flag', () => {
+  const token = data => D.review(D.audit(data,vars),data).find(x=>x.issue==='invalid').token;
+  assert.notEqual(token(rows),token(rows.map(r=>r.b==='bad'?{...r,b:'oops'}:r)));
+  assert.equal(token(rows),token(rows.slice(1)));
+});

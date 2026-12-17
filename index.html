@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&family=Oxanium:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=workspace-1">
+  <link rel="stylesheet" href="styles.css?v=review-2">
 </head>
 <body>
   <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
@@ -80,7 +80,7 @@
         <section data-view="data" hidden>
           <div class="view-head">
             <div><div class="view-kicker">DATA HEALTH · YOUR RESEARCH STARTS HERE</div>
-              <h1>資料健檢與清理</h1><p>匯入、檢查、處理與匯出，在同一頁完成。先查看問題的位置與影響範圍，再決定如何處理。</p></div>
+              <h1>資料健檢與清理</h1><p>依欄位逐項檢查。標示或暫不分析都會保留原始資料。</p></div>
             <span class="source-chip"><span class="dot"></span><span id="src-label">尚未載入資料</span></span>
           </div>
           <div class="stack data-workflow">
@@ -97,32 +97,25 @@
             </details>
             <div class="panel stack empty-state" id="data-empty"><h2>載入資料後開始健檢</h2><p class="muted">上傳檔案或貼上資料，即可查看問題與清理選項。</p><button class="btn" id="empty-pick" type="button">選擇檔案</button></div>
             <div class="stack" id="data-main" hidden>
-              <div class="quality" id="quality" hidden></div>
               <section class="panel stack health-workbench" aria-labelledby="health-title">
-                <div class="workspace-section-head"><div><div class="view-kicker">DATA HEALTH CHECK</div><h2 id="health-title">先看見問題，再決定怎麼處理</h2></div><button class="btn ghost sm" id="health-report" type="button">製作健檢報告</button></div>
-                <div class="health-metrics" id="health-metrics"></div>
-                <div class="health-issues" id="health-issues" aria-label="資料問題分類"></div>
-                <p class="hint">空白、NA、N/A、NaN、NULL、句點視為缺失；數值格式錯誤另外統計。疑似缺失代碼與 IQR 極端值只是提醒，需依資料定義判斷。</p>
-                <details class="health-codes"><summary>設定其他缺失值代碼</summary><div class="row"><label class="f" for="miss-codes">自訂代碼（逗號分隔，套用到全部欄位）<input type="text" id="miss-codes" placeholder="例如：-99, 999"></label><button class="btn ghost sm" id="miss-apply" type="button">套用代碼</button></div><p class="hint">若只想處理特定欄位，請在下方選欄後使用「將問題儲存格設為缺失」。移除代碼可重新辨識尚未刪除的原值。</p></details>
-                <div class="health-overview-grid">
+                <div class="workspace-section-head"><div><div class="view-kicker">DATA HEALTH CHECK</div><h2 id="health-title">問題清單</h2></div><button class="btn ghost sm" id="health-report" type="button">製作健檢報告</button></div>
+                <div id="review-hub">
+                  <div class="review-bar"><div id="review-tabs" class="review-tabs" role="group" aria-label="問題狀態"></div><button type="button" id="health-undo" title="可復原最近 10 步。重新載入、修改全表設定或使用進階工具會清空復原紀錄。" class="btn ghost sm" disabled>復原上一步</button></div>
+                  <div class="review-grid"><div id="review-list" aria-label="逐項檢查"></div><div id="review-detail"></div></div>
+                  <p class="hint" role="status" id="health-last-action">先選一項問題。刪欄會保留每一列，刪列則會移除該筆的所有欄位。</p>
+                </div>
+                <details class="health-codes"><summary>欄位統計、型態與健檢圖表</summary><div class="stack review-stats">
+                  <div class="health-metrics" id="health-metrics"></div>
+                  <p class="hint">統計包含暫不分析的欄位。點欄位名稱可回到清單處理該欄。</p>
+                  <div class="tblwrap health-table" id="var-table"></div>
                   <div class="health-figure stack"><div class="row"><label class="f" for="health-chart-type">健檢圖表<select id="health-chart-type"><option value="bar">各欄缺失比例長條圖</option><option value="donut">資料列完整度圓環圖</option><option value="matrix">問題位置矩陣圖</option></select></label><button class="btn quiet sm" id="health-chart-save" type="button">下載 SVG</button></div><div id="health-chart"></div><p class="hint" id="health-chart-note"></p></div>
-                  <div class="stack"><h3>各欄位缺失統計</h3><p class="hint">比例以目前總列數為分母；點選欄位可查看原始位置。</p><div class="tblwrap health-table" id="health-table"></div></div>
-                </div>
-                <div class="health-cleaner stack">
-                  <div><h3>選擇處理方式</h3><p class="hint">刪除會移除整筆資料列；標為缺失會保留資料列並清空指定的問題儲存格。</p></div>
-                  <div class="health-controls"><label class="f" for="health-issue">要處理的問題<select id="health-issue"><option value="missing">缺失值</option><option value="invalid">數值格式錯誤</option><option value="sentinel">疑似缺失代碼</option><option value="outlier">IQR 極端值</option><option value="duplicate">重複資料列</option></select></label><label class="f" for="health-action">處理方式<select id="health-action"><option value="delete">刪除有問題的資料列</option><option value="mark">將問題儲存格設為缺失</option><option value="flag">只標示並查看位置</option></select></label><label class="f" for="health-scope">處理欄位<select id="health-scope"><option value="all">全部欄位</option><option value="selected">指定欄位</option></select></label></div>
-                  <fieldset class="health-fields" id="health-fields-wrap" hidden><legend>要檢查的欄位</legend><div id="health-fields"></div></fieldset>
-                  <label class="f health-match" id="health-match-wrap" for="health-match" hidden>列篩選條件<select id="health-match"><option value="any">任一指定欄位有此問題</option><option value="all">所有指定欄位都有此問題</option></select></label>
-                  <div class="health-impact" id="health-impact" role="status" aria-live="polite"></div>
-                  <div class="row"><button class="btn" id="health-prepare" type="button">預覽處理範圍</button><button class="btn ghost" id="health-undo" type="button" disabled>復原上次清理</button></div>
-                  <div class="health-confirm stack" id="health-confirm" hidden><p id="health-confirm-text"></p><div class="row"><button class="btn danger" id="health-confirm-apply" type="button">確認套用</button><button class="btn ghost" id="health-cancel" type="button">取消</button></div></div>
-                  <p class="hint" id="health-last-action">清理前會顯示影響範圍；復原功能保留到下一次資料修改前。</p>
-                </div>
+                </div></details>
+                <details class="health-codes"><summary>全表缺失代碼設定</summary><div class="row"><label class="f" for="miss-codes">其他代碼（逗號分隔，套用到全部欄位）<input type="text" id="miss-codes" placeholder="例如 -99, 999"></label><button class="btn ghost sm" id="miss-apply" type="button">套用代碼</button></div><p class="hint">預設將空白、NA、N/A、NaN、NULL、句點視為缺失。只想處理一欄時，請在問題清單選擇「設為缺失」。</p></details>
               </section>
-              <section class="panel stack" id="data-review" aria-labelledby="review-title"><div class="workspace-section-head"><h2 id="review-title">定位問題與手動修正</h2><span class="hint" id="preview-note"></span></div><div class="row health-preview-tools"><label class="f" for="preview-filter">顯示資料<select id="preview-filter"><option value="all">全部資料列</option><option value="missing">有缺失的資料列</option><option value="invalid">有數值格式錯誤的列</option><option value="sentinel">有疑似缺失代碼的列</option><option value="outlier">有極端值的列</option><option value="duplicate">重複資料列</option></select></label><label class="f" for="preview-column">檢查欄位<select id="preview-column"><option value="">全部欄位</option></select></label><span class="hint" id="preview-count" role="status"></span></div><div class="preview-wrap" id="preview"></div></section>
+              <details class="panel data-advanced" id="data-review"><summary>完整資料表與手動編輯</summary><div class="stack review-stats"><div class="workspace-section-head"><span class="hint" id="preview-note"></span></div><div class="row health-preview-tools"><label class="f" for="preview-filter">顯示資料<select id="preview-filter"><option value="all">全部資料列</option><option value="missing">有缺失的資料列</option><option value="invalid">有數值格式錯誤的列</option><option value="sentinel">有疑似缺失代碼的列</option><option value="outlier">有極端值的列</option><option value="duplicate">重複資料列</option></select></label><label class="f" for="preview-column">檢查欄位<select id="preview-column"><option value="">全部欄位</option></select></label><span class="hint" id="preview-count" role="status"></span></div><div class="preview-wrap" id="preview"></div></div></details>
               <div class="health-export-grid">              <div class="panel stack">
                 <h2>多格式資料匯出</h2>
-                <p class="hint">匯出含所有清洗與糾錯變更（缺失碼、反向計分、新變數），支援 CSV / TSV / Excel / JSON。</p>
+                <p class="hint">匯出清理後的資料，包含暫不分析的欄位。需要保留標示與設定時，請儲存分析專案。</p>
                 <div class="row">
                   <button class="btn ghost sm" id="dl-csv" type="button">CSV</button>
                   <button class="btn ghost sm" id="dl-tsv" type="button">TSV</button>
@@ -131,15 +124,8 @@
                   <button class="btn quiet sm" id="copy-csv" type="button">複製 CSV</button>
                 </div>
               </div>
-<div class="panel stack"><h2>製作報告與繼續分析</h2><p class="hint">健檢報告含缺失統計、選定圖表與清理紀錄。儲存專案可保留資料與分析進度。</p><div class="row"><button class="btn ghost sm" id="health-report-bottom" type="button">健檢報告</button><button class="btn ghost sm" data-save-workspace type="button">儲存分析專案</button><a class="btn sm" href="#analyze">進行統計分析</a></div></div></div>
-              <details class="data-advanced panel"><summary>進階資料工具 <span class="hint">欄位型態、計算分數、合併與長寬轉換</span></summary><div class="stack"><div class="panel stack" id="autofix-panel" hidden></div>                <div class="panel stack">
-                  <div class="row" style="justify-content:space-between">
-                    <h2>變數偵測與型態設定</h2>
-                    <span class="hint">自動辨識欄位型態，可隨時手動切換或進行反向計分</span>
-                  </div>
-                  <div class="tblwrap" id="var-table"></div>
-                </div>
-<div class="health-export-grid">              <div class="panel stack">
+<div class="panel stack"><h2>儲存與繼續分析</h2><p class="hint">儲存專案會保留標示、暫不分析的欄位與處理進度。復原紀錄只在目前工作階段有效。</p><div class="row"><button class="btn ghost sm" data-save-workspace type="button">儲存分析專案</button><a class="btn sm" href="#analyze">進行統計分析</a></div></div></div>
+              <details class="data-advanced panel"><summary>進階資料工具 <span class="hint">計算分數、合併與長寬轉換</span></summary><div class="stack"><div class="health-export-grid">              <div class="panel stack">
                 <h3>計算量表分數或差異</h3>
                 <label class="f" for="cv-op">計算方式
                   <select id="cv-op">
@@ -279,6 +265,7 @@
                   <button class="btn ghost sm" id="adv-open-inline" type="button">分級方法建議</button>
                 </div>
               </div>
+              <div id="analysis-exclusions" class="hint" hidden></div>
               <div id="m-fields" class="studio-fields"></div>
               <p class="err" id="m-err" hidden></p>
               <div id="m-autofix" hidden></div>
@@ -658,10 +645,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- BioNova Modular Scripts -->
   <script src="starfield.js?v=starlight-2"></script>
-  <script src="stat-engine.js"></script>
+  <script src="stat-engine.js?v=review-2"></script>
   <script src="charts.js"></script>
-  <script src="missing-data.js"></script>
-  <script src="workspace.js"></script>
-  <script src="app.js"></script>
+  <script src="missing-data.js?v=review-2"></script>
+  <script src="workspace.js?v=review-2"></script>
+  <script src="app.js?v=review-2"></script>
 </body>
 </html>
