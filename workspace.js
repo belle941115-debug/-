@@ -339,7 +339,7 @@ function renderExplorerChart() {
     else { const a = cases([x]).map(r => +r[x]); if (a.length < 3) throw new Error("此圖表需要至少 3 筆有效數值。");
       if (type === "hist") svg = svgHist(a, x);
       if (type === "qq") svg = svgQQ(a, x);
-      if (type === "box") { const rows = cases(group ? [x, group] : [x]), lv = group ? levels(group, rows) : [x]; if (lv.length > 15) throw new Error("箱形圖分組以 15 組為限，請選擇其他類別欄位。"); svg = svgGroups(lv.map(l => rows.filter(r => !group || r[group] === l).map(r => +r[x])), lv, x); }
+      if (type === "box") { const rows = cases(group ? [x, group] : [x]), lv = group ? levels(group, rows) : [x]; if (lv.length > 15) throw new Error("箱形圖分組以 15 組為限，請選擇其他類別欄位。"); svg = svgGroups(lv.map(l => rows.filter(r => !group || r[group] === l).map(r => +r[x])), lv, x, group || ""); }
       note = `以所選欄位的有效資料繪製；缺失與數值格式錯誤不納入。${type === "box" && group ? `依「${group}」分組。` : ""}`;
     }
     $("#explore-chart").innerHTML = fig(svg, esc(note));
@@ -421,6 +421,7 @@ function validateWorkspace(input) {
   s.results.forEach((r, i) => {
     if (!r || !Object.hasOwn(METHODS, r.method) || !r.params || !["charts", "tables", "checks", "vars"].every(k => Array.isArray(r[k])) || typeof r.n !== "number" || !r.code) throw new Error("專案的分析結果格式不正確。");
     r.id = i + 1; r.title = String(r.title || METHODS[r.method].name); r.time = String(r.time || "已儲存");
+    if (Array.isArray(r.paper)) r.paper = r.paper.slice(0,r.charts.length).map(o=>o && typeof o === "object" ? Publication.options(o) : null); else delete r.paper;
     for (const k of ["headline", "apa", "plan"]) if (r[k] != null) r[k] = safeReportHTML(r[k]);
     for (const k of ["charts", "tables"]) r[k] = r[k].map(safeReportHTML);
     r.checks = r.checks.map(c => ({ s: ["ok", "warn", "bad", "info"].includes(c.s) ? c.s : "info", name: safeReportHTML(c.name), text: safeReportHTML(c.text) }));
@@ -444,7 +445,7 @@ function restoreWorkspace(record) {
   formState = s.formState; WORK.activeId = p.id; WORK.activeName = p.name; WORK.dirty = false; WORK.pending = null; WORK.history = s.history; WORK.baseline = s.baseline || { rows: S.rows.length, missing: 0 };
   $("#preview-filter").value = "all"; $("#preview-column").value = ""; resetReview(s); $("#teach-mode").checked = S.teach;
   if (["bar", "donut", "matrix"].includes(s.healthChart)) $("#health-chart-type").value = s.healthChart;
-  if (s.chart) { for (const k of ["style", "fontOv", "bg"]) if (typeof s.chart[k] === "string") CHART[k] = s.chart[k]; for (const k of ["size", "scale"]) if (Number.isFinite(s.chart[k]) && s.chart[k] > 0 && s.chart[k] <= 5) CHART[k] = s.chart[k]; if (Array.isArray(s.chart.custom)) CHART.custom = s.chart.custom.map(cleanStyle).filter(Boolean).slice(0, 30); applyChart(); }
+  if (s.chart) { if (s.chart.paper) CHART.paper=Publication.options(s.chart.paper); for (const k of ["style", "fontOv", "bg"]) if (typeof s.chart[k] === "string") CHART[k] = s.chart[k]; for (const k of ["size", "scale"]) if (Number.isFinite(s.chart[k]) && s.chart[k] > 0 && s.chart[k] <= 5) CHART[k] = s.chart[k]; if (Array.isArray(s.chart.custom)) CHART.custom = s.chart.custom.map(cleanStyle).filter(Boolean).slice(0, 30); applyChart(); }
   if (s.report) { s.report.id = "workspace-" + p.id; PROJS = PROJS.filter(r => r.id !== s.report.id); PROJS.unshift(s.report); CUR_PID = s.report.id; saveProjs(); } else { CUR_PID = null; saveProjs(); }
   refreshAll();
   if (s.explorer) restoreExplorer(s.explorer);

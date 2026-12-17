@@ -9,7 +9,7 @@
 | **01 資料匯入與智慧糾錯** | 支援拖放／上傳 CSV、TSV、Excel（`.xlsx` / `.xls` / `.ods` 多工作表）與剪貼簿貼上；自動辨識數值／類別欄位、標記缺失值／重複列／IQR 極端值；逐項檢查異常缺失碼、疑似識別碼與反向題，提供儲存格逐格編輯、反向計分、計算新變數、多檔合併（Left / Inner / Full / Append）與長格式轉寬格式（Long → Wide）。內建「生統臨床試驗（60 人）」與「教學研究（60 人）」兩組範例資料。 |
 | **02 統計方法顧問與分級小視窗** | 8 大研究目標引導推薦＋支援連接個人 AI API（Gemini、ChatGPT、Grok 或 OpenRouter 自訂端點，僅送變數摘要不送原始資料）；右下角隨時可開啟**「分級方法建議小視窗」**，依研究情境分為 **最佳方法（Optimal）／推薦方法（Recommended）／一般方法（Standard）** 三層一鍵套用。 |
 | **03 17 大統計分析與自動糾錯** | **描述統計（Table 1）、單樣本 t 檢定（基準值 μ₀）、獨立樣本 t 檢定（Welch／Student／Mann-Whitney U）、成對樣本 t 檢定（Wilcoxon）、單因子 ANOVA（Traditional／Welch／Kruskal-Wallis＋Holm 事後比較）、雙因子 ANOVA（Type III 含交互作用）、共變數分析（Type III ANCOVA）、重複測量 ANOVA（GG 校正）與隨機截距線性混合模型（REML）、Kaplan-Meier 存活分析與 Log-Rank 檢定、ROC 曲線與 AUC（Youden 最佳切點）、卡方／Fisher 精確檢定、McNemar 配對類別檢定、相關分析（Pearson／Spearman）、多元線性迴歸（VIF／Breusch-Pagan／Cook's D）、二元邏輯斯迴歸（OR 與森林圖）、量表信度（Cronbach's α／McDonald's ω）、驗證性因素分析（CFA／AVE／HTMT）**。分析誤選檢定、偵測到反向題或嚴重共線時提供**一鍵自動糾錯重跑**。 |
-| **Seaborn 與出版級繪圖微調** | 內建 **19 種繪圖風格**（BioNova 科技星空、Python `seaborn` darkgrid / whitegrid、matplotlib、R ggplot2 / classic / base R、SPSS、Stata、SAS、Excel、APA 黑白、Nature NPG、Lancet、Okabe-Ito、Viridis 等）＋自訂色盤編輯器；支援字型、字級、X/Y 座標軸範圍與刻度間距微調，輸出 **PNG（最高 4× / 600 dpi）、SVG、JPG、WebP**，並同步產出 **R、Python（含 `seaborn`）、SPSS、Stata、SAS** 重現語法。 |
+| **Seaborn 與出版級繪圖微調** | 內建 **20 種繪圖風格**（BioNova 科技星空、Python `seaborn` darkgrid / whitegrid、matplotlib、R ggplot2 / classic / base R、SPSS、Stata、SAS、Excel、APA 黑白、Nature NPG、Lancet、Okabe-Ito、Viridis 等）＋自訂色盤編輯器；支援字型、字級、X/Y 座標軸範圍與刻度間距微調，輸出 **SVG、TIFF、PNG、JPG、WebP**，並同步產出 **R、Python（含 `seaborn`）、SPSS、Stata、SAS** 重現語法。 |
 | **全方位多格式匯出** | 報告與結果支援 **Word（`.doc` 含三線表）、LaTeX（`.tex` `booktabs`）、Markdown（`.md`）、Excel 多工作表（`.xlsx`）、JSON、獨立 HTML 與 PDF 列印排版**；清洗後資料支援 **CSV、TSV、Excel、JSON**。 |
 | **04 樣本數與檢定力** | 兩組平均、前後配對、相關係數、兩組比例樣本數規劃，納入流失率調整與檢定力曲線。 |
 | **05 方法與軟體指南** | 專家統計軟體評比對照表、生統方法速查表與互動式軟體挑選器。 |
@@ -50,7 +50,7 @@
 - `styles.css` — 深藍紫星空與淺紫雙主題、手機抽屜導覽、響應式單欄配置與列印樣式
 - `starfield.js` — 背景與主視覺雙層星空、游標視差與近距離星圖連線、背景點擊星光、偶發流星；支援暫停、分頁隱藏停止及靜態減少動態效果模式
 - `stat-engine.js` — 瀏覽器端統計數學核心、17 大檢定執行器與範例資料
-- `charts.js` — 出版級 SVG 繪圖引擎（含 KM 存活曲線、ROC 曲線）、19 種風格與 PNG/SVG/JPG/WebP 匯出
+- `charts.js` — 出版級 SVG 繪圖引擎（含 KM 存活曲線、ROC 曲線）、20 種風格與 PNG/SVG/JPG/WebP 匯出
 - `app.js` — 資料管線、智慧自行糾錯、分級方法建議小視窗、AI 串流與多格式匯出控制器
 
 ## 開啟 GitHub Pages 線上版
@@ -58,3 +58,10 @@
 1. 進入儲存庫的 **Settings → Pages**。
 2. 在 **Build and deployment → Source** 選擇 `Deploy from a branch`，Branch 選 **`main`**、資料夾選 **`/ (root)`** 後點擊 **Save**。
 3. 等待約 30–60 秒即可透過 `https://belle941115-debug.github.io/-/` 線上使用。
+
+## 論文圖匯出
+
+- 在分析結果或自選圖表下方開啟「論文圖匯出」。可預覽白底彩色或灰階圖，修改軸標題、單位與圖例，並檢查文字重疊。多組折線使用不同線型與標記。存活圖顯示各時間點事件或設限前的風險人數，有分組檢定時標示 log-rank P 值。
+- 圖寬可選 89 mm、183 mm 或自訂 70–220 mm。字級以 pt 設定。這些起始值參考 [Nature 圖稿指南](https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/)，投稿前請核對目標期刊的字級、色彩與檔案規則。
+- `publication.js` 匯出含實體尺寸的 SVG（可編輯文字，未嵌入字型）、白底 RGB TIFF（LZW）及 PNG。點陣圖按毫米換算 300 或 600 dpi 的像素並寫入解析度。太大的圖面請改用向量檔。外層快速下載按鈕沿用螢幕倍率。
+- 「套用到此圖」可將校樣放入後續匯出的圖文報告。分析結果的個別圖形設定隨完整專案保存，自選圖表更換變數時會重畫。舊專案保留原始圖形，若要顯示新加入的統計標記，請重新執行分析。
