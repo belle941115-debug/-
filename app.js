@@ -143,7 +143,7 @@ function filterMethodLibrary() {
 $("#method-search").addEventListener("input", filterMethodLibrary);
 
 /* ------------------------------------------------------------------ navigation & micro-motion */
-const VIEWS = ["data", "advisor", "analyze", "power", "guide", "log", "team"];
+const VIEWS = ["data", "advisor", "analyze", "power", "guide", "log", "team", "projects"];
 const currentView = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : (S.vars.length ? "analyze" : "data"); };
 
 // The active destination is highlighted directly in the vertical navigation.
@@ -173,7 +173,7 @@ function route() {
   });
   $$("#rail-nav a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
   closeMobileRail();
-  const titles = { data: "資料管理", advisor: "方法顧問", analyze: "分析與繪圖", power: "樣本數規劃", guide: "統計方法指南", log: "分析歷程", team: "研究報告" };
+  const titles = { data: "資料健檢", advisor: "方法顧問", analyze: "分析與繪圖", power: "樣本數規劃", guide: "統計方法指南", log: "分析歷程", team: "研究報告", projects: "我的分析專案" };
   $("#workspace-title").textContent = titles[v];
   document.title = `${titles[v]} · BioNova 生物統計星圖工作站`;
   requestAnimationFrame(moveNavInd);
@@ -379,6 +379,8 @@ function loadArray(arr, source) {
   const mc = $("#miss-codes"); if (mc) mc.value = "";
   S.vars = names.map(n => ({ name: n, type: inferType(n) }));
   S.source = source;
+  S.log = [];
+  resetDataWorkspace();
   addLog("資料", `載入${source}：${S.rows.length} 列 × ${names.length} 個變數`, "", "");
   autoSyncDefaults();
   refreshAll();
@@ -413,7 +415,7 @@ function applyOp(x) {
     }
     case "dedupe": {
       const names = S.vars.map(v => v.name), seen = new Set(), before = S.rows.length;
-      S.rows = S.rows.filter(r => { const k = names.map(n => r[n]).join("\u0001"); if (seen.has(k)) return false; seen.add(k); return true; });
+      S.rows = S.rows.filter(r => { const k = JSON.stringify(names.map(n => r[n] ?? "")); if (seen.has(k)) return false; seen.add(k); return true; });
       if (before === S.rows.length) return null;
       return { text: `移除 ${before - S.rows.length} 列重複資料`, R: "d <- d[!duplicated(d), ]", Py: "d = d.drop_duplicates()" };
     }
@@ -443,6 +445,8 @@ function applyOp(x) {
       S.rows.splice(i, 1);
       return { text: `刪除第 ${i + 1} 列`, R: "", Py: "" };
     }
+    case "health": return applyHealthOperation(x);
+    case "health-undo": return undoHealthOperation();
     case "merge": return mergeApply(x);
     case "l2w": return l2wApply(x);
   }
@@ -453,6 +457,8 @@ function doOp(op) {
   op.id = op.id || uid(); op.at = Date.now();
   const res = applyOp(op);
   if (!res) { toast("此操作未產生變更"); return false; }
+  beforeWorkspaceOp(op);
+  markWorkspaceDirty();
   addLog("資料", res.text, res.R, res.Py);
   refreshAll();
   return true;
@@ -479,14 +485,14 @@ function refreshData() {
   if (!has) return;
   let missCells = 0;
   S.rows.forEach(r => names.forEach(n => { if (isMiss(r[n]) || (varType(n) === "num" && !isFinite(+r[n]))) missCells++; }));
-  const keys = S.rows.map(r => names.map(n => r[n]).join("\u0001")), dup = keys.length - new Set(keys).size;
+  const keys = S.rows.map(r => JSON.stringify(names.map(n => r[n] ?? ""))), dup = keys.length - new Set(keys).size;
   const outInfo = {}; let outTotal = 0;
   S.vars.filter(v => v.type === "num").forEach(v => {
     const idx = S.rows.map((r, i) => (okVal(v.name, r[v.name]) ? i : -1)).filter(i => i >= 0);
     const a = idx.map(i => +S.rows[i][v.name]), o = iqrOut(a).map(j => idx[j]);
     outInfo[v.name] = o; outTotal += o.length;
   });
-  $("#quality").innerHTML = [["資料列", N, ""], ["變數欄", names.length, ""], ["缺失格", missCells, missCells ? "warn" : ""], ["重複列", dup, dup ? "bad" : ""], ["極端值", outTotal, outTotal ? "warn" : ""]]
+  $("#quality").innerHTML = [["目前資料列", N, ""], ["變數欄", names.length, ""], ["待檢查的資料格", missCells, missCells ? "warn" : ""], ["重複列", dup, dup ? "bad" : ""], ["極端值", outTotal, outTotal ? "warn" : ""]]
     .map(([k, v, c]) => `<div class="qcell ${c}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("") +
     (dup ? `<div class="qcell" style="display:flex;align-items:center"><button class="btn ghost sm" id="dedupe" type="button">移除 ${dup} 列重複</button></div>` : "");
 
@@ -507,11 +513,13 @@ function refreshData() {
   });
   $("#var-table").innerHTML = tbl(["變數", "型態", "有效", "缺失", "摘要", "極端值", ""], rows, { leftCols: [1, 4, 5, 6] });
 
+  renderDataWorkspace(outInfo);
   const outSet = new Set(Object.entries(outInfo).flatMap(([n, o]) => o.map(i => i + "|" + n)));
-  const lim = S.previewLimit || 100, show = S.rows.slice(0, lim);
+  const indices = healthPreviewIndices(), lim = S.previewLimit || 100, show = indices.slice(0, lim);
   if (EDIT) return;
-  $("#preview").innerHTML = `<table class="apa"><thead><tr><th class="num">#</th>${names.map(n => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>${show.map((r, i) => `<tr data-rid="${esc(r.__id)}"><td class="num rowno">${i + 1}<button class="delrow" type="button" data-delrow="${esc(r.__id)}" aria-label="刪除第 ${i + 1} 列">×</button></td>${names.map(n => { const v = r[n], m = isMiss(v) || (varType(n) === "num" && !isFinite(+v)), o = outSet.has(i + "|" + n); return `<td class="ed ${m ? "cell-miss" : o ? "cell-out" : ""}${varType(n) === "num" ? " num" : ""}" data-col="${esc(n)}">${m ? (isMiss(v) ? "缺失" : esc(v)) : esc(v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>${N > lim ? `<div style="padding:10px"><button class="btn ghost sm" type="button" id="more-rows">再顯示 200 列（共 ${N} 列）</button></div>` : ""}`;
-  $("#preview-note").textContent = "點擊任意儲存格即可編輯；黃色標記缺失，紅色標記極端值";
+  $("#preview").innerHTML = `<table class="apa"><thead><tr><th class="num" scope="col">資料列號</th>${names.map(n => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${show.map(i => { const r = S.rows[i]; return `<tr data-rid="${esc(r.__id)}"><td class="num rowno">${i + 1}<button class="delrow" type="button" data-delrow="${esc(r.__id)}" aria-label="刪除第 ${i + 1} 列">×</button></td>${names.map(n => { const v = r[n], k = DataHealth.kind(v, varType(n), S.missCodes), o = outSet.has(i + "|" + n); return `<td class="ed ${k === "missing" ? "cell-miss" : k === "invalid" ? "cell-invalid" : o ? "cell-out" : healthCellClass(i, n)}${varType(n) === "num" ? " num" : ""}" data-col="${esc(n)}" tabindex="0" aria-label="第 ${i + 1} 列 ${esc(n)}：${k === "missing" ? "缺失" : esc(v)}，按 Enter 編輯">${k === "missing" ? "缺失" : esc(v)}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table>${!indices.length ? '<p class="hint" style="padding:20px">沒有符合此條件的資料列。</p>' : ""}${indices.length > lim ? `<div style="padding:10px"><button class="btn ghost sm" type="button" id="more-rows">再顯示 200 列（符合 ${indices.length} 列）</button></div>` : ""}`;
+  $("#preview-note").textContent = "點擊儲存格或按 Enter 編輯 · 橘：缺失 · 粉紅：格式錯誤 · 紫：疑似缺失碼 · 紅：極端值";
+  $("#preview-count").textContent = `顯示 ${show.length} / ${indices.length} 列（目前共 ${N} 列）`;
   renderDataAutoFix(dup);
 }
 
@@ -587,6 +595,7 @@ function runDataFix(f) {
   }
 }
 
+$("#preview").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("td.ed")) { e.preventDefault(); e.target.click(); } });
 $("#preview").addEventListener("click", e => {
   const td = e.target.closest("td.ed");
   if (!td || td.querySelector("input") || e.target.closest("button")) return;
@@ -607,7 +616,7 @@ $("#preview").addEventListener("click", e => {
 
 /* ------------------------------------------------------------------ File Import, Merge & Long-to-Wide */
 function showDataErr(m) { const el = $("#data-err"); el.textContent = m; el.hidden = !m; }
-function tryLoad(text, src) { try { loadText(text, src); showDataErr(""); S.results = []; renderResults(); toast("資料已載入：" + src); } catch (x) { showDataErr(x.message); } }
+function tryLoad(text, src) { try { loadText(text, src); showDataErr(""); S.results = []; renderResults(); $("#data-import").open = false; toast("資料已載入：" + src); } catch (x) { showDataErr(x.message); } }
 function cellStr(v) {
   if (v == null) return "";
   if (v instanceof Date) { if (isNaN(v)) return ""; const iso = new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString(); return v.getHours() || v.getMinutes() ? iso.slice(0, 16).replace("T", " ") : iso.slice(0, 10); }
@@ -877,7 +886,9 @@ $("#m-run").addEventListener("click", () => {
 function runAnalysis(method, params, quiet) {
   const r = RUN[method](params);
   r.id = ++S.seq; r.params = JSON.parse(JSON.stringify(params)); r.method = method; r.time = nowTime(); r.excluded = S.rows.length - r.n;
+  r.dataStamp = dataStamp();
   S.results.unshift(r);
+  markWorkspaceDirty();
   addLog("分析", `${METHODS[method].name}：${r.vars.join("、")}`, r.code.R, r.code.Python);
   renderResults(); animateFresh(r.id);
   const rc = $("#res-count"); if (rc) { rc.hidden = false; rc.textContent = S.results.length; }
@@ -920,6 +931,7 @@ function renderResult(r) {
       </div>
     </div>
     <div class="rbody">
+      ${r.dataStamp && r.dataStamp !== dataStamp() ? `<div class="err">此結果使用先前版本的資料。清理或修改後，請重新執行分析。<button class="btn ghost sm" type="button" data-refresh-analysis="${r.id}">使用目前資料重算</button></div>` : ""}
       <p class="headline">${r.headline}</p>
       ${r.fixes && r.fixes.length ? `<div class="autofix-card-bar">${r.fixes.map((fxItem, idx) => `<button class="btn sm" type="button" data-resfix="${r.id}:${idx}">${esc(fxItem.label)}</button>`).join("")}</div>` : ""}
       <details class="fold result-diagnostics"><summary>前提假設與資料診斷</summary><div class="fold-body"><ul class="checks">${r.checks.map(c => `<li><span class="pill ${c.s}">${pillTxt[c.s]}</span><span><b>${c.name}</b>：${c.text}</span></li>`).join("")}</ul></div></details>
@@ -1054,7 +1066,7 @@ function wordify(html) {
     .replace(/<p class="tnote">/g, '<p style="font-size:10pt">');
 }
 function resultFragment(r, withCharts) {
-  return `<h2 style="font-size:14pt">${esc(r.title)}</h2><p>${r.headline}</p>${r.tables.map(wordify).join("")}${withCharts ? $$("#res-" + r.id + " svg.chart").map(s => `<figure>${exportSVG(s)}</figure>`).join("") : ""}${r.plan ? `<p style="font-size:10.5pt">${r.plan}</p>` : ""}<p><b>APA 報告文字：</b>${r.apa}</p><p style="font-size:10.5pt"><b>假設檢查：</b>${r.checks.map(c => `［${pillTxt[c.s]}］${c.name}：${c.text}`).join("；")}</p>`;
+  return `<h2 style="font-size:14pt">${esc(r.title)}</h2>${r.dataStamp && r.dataStamp !== dataStamp() ? "<p><b>資料版本提醒：此為清理或修改前的分析結果，請以目前資料重新計算。</b></p>" : ""}<p>${r.headline}</p>${r.tables.map(wordify).join("")}${withCharts ? $$("#res-" + r.id + " svg.chart").map(s => `<figure>${exportSVG(s)}</figure>`).join("") : ""}${r.plan ? `<p style="font-size:10.5pt">${r.plan}</p>` : ""}<p><b>APA 報告文字：</b>${r.apa}</p><p style="font-size:10.5pt"><b>假設檢查：</b>${r.checks.map(c => `［${pillTxt[c.s]}］${c.name}：${c.text}`).join("；")}</p>`;
 }
 function copyRich(html, plain) {
   try {
@@ -1121,7 +1133,7 @@ function resultToLaTeX(r) {
 
 $("#dl-word").addEventListener("click", () => {
   if (!S.results.length) { toast("尚無分析結果"); return; }
-  const body = `<h1>BioNova 生物統計分析報告</h1><p>日期：${today()}｜資料：${esc(S.source)}（N = ${S.rows.length}）｜指紋：${fingerprint()}</p>` +
+  const body = `<h1>BioNova 生物統計分析報告</h1><p>日期：${today()}｜資料：${esc(S.source)}（N = ${S.rows.length}）｜指紋：${fingerprint()}</p>` + healthReportBody(false) + explorerReportFragment() +
     [...S.results].reverse().map(r => resultFragment(r, false)).join("");
   const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>BioNova Report</title><style>body{font-family:'Times New Roman','PMingLiU',serif;font-size:12pt;line-height:1.6}table{border-collapse:collapse;width:100%}</style></head><body>${body}</body></html>`;
   saveFile(`BioNova_分析報告_${today()}.doc`, "\uFEFF" + doc, "application/msword;charset=utf-8");
@@ -1183,7 +1195,7 @@ $("#dl-xlsx").addEventListener("click", () => {
 const REPORT_CSS = `body{font-family:'Times New Roman','Noto Serif TC','PMingLiU',serif;max-width:860px;margin:32px auto;padding:0 22px;color:#0f172a;line-height:1.75}svg{width:100%;max-width:580px;height:auto;display:block}figure{margin:10px 0}figcaption{font-size:10pt;color:#475569}h2{border-top:1px solid #cbd5e1;padding-top:16px;margin-top:28px}`;
 $("#dl-html").addEventListener("click", () => {
   if (!S.results.length) { toast("尚無分析結果"); return; }
-  const body = `<h1>BioNova 生物統計分析報告</h1><p>產生日期：${today()}｜資料集：${esc(S.source)}（${S.rows.length} 筆）｜資料指紋 ${fingerprint()}｜BioNova v${VERSION}</p>` +
+  const body = `<h1>BioNova 生物統計分析報告</h1><p>產生日期：${today()}｜資料集：${esc(S.source)}（${S.rows.length} 筆）｜資料指紋 ${fingerprint()}｜BioNova v${VERSION}</p>` + healthReportBody() + explorerReportFragment() +
     [...S.results].reverse().map(r => resultFragment(r, true)).join("") +
     `<h2>分析步驟紀錄</h2><ol>${S.log.map(l => `<li>[${l.t}] ${esc(l.kind)}：${esc(l.text)}</li>`).join("")}</ol>`;
   saveFile(`BioNova_分析報告_${today()}.html`, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>BioNova 生物統計分析報告</title><style>${REPORT_CSS}</style></head><body>${body}</body></html>`, "text/html;charset=utf-8");
@@ -1681,7 +1693,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavInd
 /* Print all result details, then restore the visitor's disclosure choices. */
 let printDisclosureState = [];
 addEventListener("beforeprint", () => {
-  printDisclosureState = $$("#results details").map(details => [details, details.open]);
+  printDisclosureState = $$("#results details,.explorer-panel").map(details => [details, details.open]);
   printDisclosureState.forEach(([details]) => { details.open = true; });
 });
 addEventListener("afterprint", () => {
