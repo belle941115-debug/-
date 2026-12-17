@@ -403,8 +403,9 @@ const nowTime = () => new Date().toTimeString().slice(0, 5);
 const S = { rows: [], vars: [], source: "", log: [], results: [], seq: 0, teach: true, missCodes: new Set() };
 const isMiss = v => v == null || /^(|na|n\/a|nan|null|\.)$/i.test(String(v).trim()) || S.missCodes.has(String(v).trim());
 const varType = n => (S.vars.find(v => v.name === n) || {}).type;
-const numVars = () => S.vars.filter(v => v.type === "num").map(v => v.name);
-const catVars = () => S.vars.filter(v => v.type === "cat").map(v => v.name);
+const analysisVars = () => S.vars.filter(v => !v.excluded);
+const numVars = () => analysisVars().filter(v => v.type === "num").map(v => v.name);
+const catVars = () => analysisVars().filter(v => v.type === "cat").map(v => v.name);
 function okVal(n, v) { if (isMiss(v)) return false; return varType(n) === "num" ? isFinite(+v) : true; }
 const cases = names => S.rows.filter(r => names.every(n => okVal(n, r[n])));
 function levels(n, rows = S.rows) {

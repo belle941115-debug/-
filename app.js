@@ -372,7 +372,7 @@ function loadArray(arr, source) {
   const width = Math.max(...arr.map(r => r.length)), seen = {};
   const names = Array.from({ length: width }, (_, i) => {
     const base = String(arr[0][i] ?? "").trim() || "V" + (i + 1);
-    let n = base, k = 2; while (seen[n]) n = base + "_" + k++; seen[n] = 1; return n;
+    let n = base, k = 2; while (seen[n] || n === "__id") n = base + "_" + k++; seen[n] = 1; return n;
   });
   S.rows = arr.slice(1).map((r, k) => { const o = { __id: "b" + k }; names.forEach((n, i) => o[n] = String(r[i] ?? "").trim()); return o; });
   S.missCodes = new Set(); S.previewLimit = 100;
@@ -395,7 +395,7 @@ function autoSyncDefaults() {
     formState = { method: "rm", p: { times: ["前測", "後測", "追蹤"], g: "教學法", id: "學號" } };
     adv.sel = { y: "後測", g: "教學法", x1: "前測", x2: "後測", a: "每週讀書時數", b: "後測", preds: ["每週讀書時數", "教學法"], vars: [], covs: ["前測"], items: ["動機1", "動機2", "動機3", "動機4"], times: ["前測", "後測", "追蹤"], rg: "教學法", rid: "學號", citems: ["效能1", "效能2", "效能3"] };
   } else {
-    formState = { method: "desc", p: { vars: S.vars.slice(0, 4).map(v => v.name) } };
+    formState = { method: "desc", p: { vars: analysisVars().slice(0, 4).map(v => v.name) } };
     adv.sel = { y: ns[0] || "", g: cs[0] || "", x1: ns[0] || "", x2: ns[1] || "", a: ns[0] || "", b: ns[1] || "", preds: ns.slice(1, 3), vars: [], covs: [], items: ns.slice(0, 4), times: ns.slice(0, 3), rg: cs[0] || "", rid: "", citems: ns.slice(0, 3) };
   }
 }
@@ -413,12 +413,6 @@ function applyOp(x) {
       S.vars.splice(i + 1, 0, { name: x.nn, type: "num" });
       return { text: `反向計分「${x.v}」→「${x.nn}」（${x.lo} + ${x.hi} − 原值）`, R: `d[[${pq(x.nn)}]] <- ${x.lo + x.hi} - d[[${pq(x.v)}]]`, Py: `d[${pq(x.nn)}] = ${x.lo + x.hi} - d[${pq(x.v)}]` };
     }
-    case "dedupe": {
-      const names = S.vars.map(v => v.name), seen = new Set(), before = S.rows.length;
-      S.rows = S.rows.filter(r => { const k = JSON.stringify(names.map(n => r[n] ?? "")); if (seen.has(k)) return false; seen.add(k); return true; });
-      if (before === S.rows.length) return null;
-      return { text: `移除 ${before - S.rows.length} 列重複資料`, R: "d <- d[!duplicated(d), ]", Py: "d = d.drop_duplicates()" };
-    }
     case "miss": {
       const codes = (x.codes || []).map(String); S.missCodes = new Set();
       const names = S.vars.map(v => v.name); let hit = 0;
@@ -434,17 +428,7 @@ function applyOp(x) {
       const label = { mean: "平均", sum: "加總", diff: "差異" }[k], rv = `c(${items.map(pq).join(", ")})`, pv = `[${items.map(pq).join(", ")}]`;
       return { text: `新增變數「${nn}」＝${items.join("、")}的${label}`, R: k === "mean" ? `d[[${pq(nn)}]] <- rowMeans(d[${rv}])` : k === "sum" ? `d[[${pq(nn)}]] <- rowSums(d[${rv}])` : `d[[${pq(nn)}]] <- d[[${pq(items[1])}]] - d[[${pq(items[0])}]]`, Py: k === "mean" ? `d[${pq(nn)}] = d[${pv}].mean(axis=1, skipna=False)` : k === "sum" ? `d[${pq(nn)}] = d[${pv}].sum(axis=1, min_count=${items.length})` : `d[${pq(nn)}] = d[${pq(items[1])}] - d[${pq(items[0])}]` };
     }
-    case "cell": {
-      const r = S.rows.find(z => z.__id === x.rid); if (!r || vIdx(x.col) < 0) return null;
-      const old = r[x.col] ?? "", nv = String(x.val ?? ""); if (old === nv) return null;
-      r[x.col] = nv;
-      return { text: `修改第 ${S.rows.indexOf(r) + 1} 列「${x.col}」：${old === "" ? "（空）" : old} → ${nv === "" ? "（空）" : nv}`, R: "", Py: "" };
-    }
-    case "delrow": {
-      const i = S.rows.findIndex(z => z.__id === x.rid); if (i < 0) return null;
-      S.rows.splice(i, 1);
-      return { text: `刪除第 ${i + 1} 列`, R: "", Py: "" };
-    }
+    case "cell": case "delrow":
     case "health": return applyHealthOperation(x);
     case "health-undo": return undoHealthOperation();
     case "merge": return mergeApply(x);
@@ -455,6 +439,7 @@ function applyOp(x) {
 
 function doOp(op) {
   op.id = op.id || uid(); op.at = Date.now();
+  if (WORK.ready) formState.p = readForm();
   const res = applyOp(op);
   if (!res) { toast("此操作未產生變更"); return false; }
   beforeWorkspaceOp(op);
@@ -483,21 +468,16 @@ function refreshData() {
   if (rc) { rc.hidden = !S.results.length; rc.textContent = S.results.length; }
 
   if (!has) return;
-  let missCells = 0;
-  S.rows.forEach(r => names.forEach(n => { if (isMiss(r[n]) || (varType(n) === "num" && !isFinite(+r[n]))) missCells++; }));
-  const keys = S.rows.map(r => JSON.stringify(names.map(n => r[n] ?? ""))), dup = keys.length - new Set(keys).size;
-  const outInfo = {}; let outTotal = 0;
+  // Audit once for both the queue and column summary.
+  const outInfo = Object.create(null);
   S.vars.filter(v => v.type === "num").forEach(v => {
     const idx = S.rows.map((r, i) => (okVal(v.name, r[v.name]) ? i : -1)).filter(i => i >= 0);
     const a = idx.map(i => +S.rows[i][v.name]), o = iqrOut(a).map(j => idx[j]);
-    outInfo[v.name] = o; outTotal += o.length;
+    outInfo[v.name] = o;
   });
-  $("#quality").innerHTML = [["目前資料列", N, ""], ["變數欄", names.length, ""], ["待檢查的資料格", missCells, missCells ? "warn" : ""], ["重複列", dup, dup ? "bad" : ""], ["極端值", outTotal, outTotal ? "warn" : ""]]
-    .map(([k, v, c]) => `<div class="qcell ${c}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("") +
-    (dup ? `<div class="qcell" style="display:flex;align-items:center"><button class="btn ghost sm" id="dedupe" type="button">移除 ${dup} 列重複</button></div>` : "");
-
+  renderDataWorkspace(outInfo);
   const rows = S.vars.map((v, i) => {
-    const vals = S.rows.map(r => r[v.name]), valid = vals.filter(x => okVal(v.name, x)), miss = N - valid.length;
+    const vals = S.rows.map(r => r[v.name]), valid = vals.filter(x => okVal(v.name, x)), miss = WORK.audit.columns[i].missing;
     let summ = "", act = "";
     if (v.type === "num") {
       const a = valid.map(Number);
@@ -509,46 +489,26 @@ function refreshData() {
       summ = lv.length > 6 ? `${lv.length} 個類別` : lv.map(l => `${esc(l)}（${S.rows.filter(r => r[v.name] === l).length}）`).join("、");
     }
     const o = outInfo[v.name] || [];
-    return [`<b>${esc(v.name)}</b>`, `<span class="vt"><select id="vt-${i}" data-vtype="${i}"><option value="num"${v.type === "num" ? " selected" : ""}>數值</option><option value="cat"${v.type === "cat" ? " selected" : ""}>類別</option></select></span>`, valid.length, miss ? `<span class="pill warn">${miss}</span>` : "0", summ, o.length ? `<span class="pill bad">${o.length}</span> <span class="small muted">第 ${o.slice(0, 3).map(j => j + 1).join("、")} 列</span>` : "—", act];
+    return [`<button type="button" class="health-column-link" data-health-column="${i}">${esc(v.name)}</button>${v.excluded ? "（暫不分析）" : ""}`, `<span class="vt"><select id="vt-${i}" data-vtype="${i}"><option value="num"${v.type === "num" ? " selected" : ""}>數值</option><option value="cat"${v.type === "cat" ? " selected" : ""}>類別</option></select></span>`, valid.length, miss ? `<span class="pill warn">${miss}</span>` : "0", N ? healthPercent(miss * 100 / N) : "—", WORK.audit.columns[i].invalid, summ, o.length ? `<span class="pill bad">${o.length}</span> <span class="small muted">第 ${o.slice(0, 3).map(j => j + 1).join("、")} 列</span>` : "—", act];
   });
-  $("#var-table").innerHTML = tbl(["變數", "型態", "有效", "缺失", "摘要", "極端值", ""], rows, { leftCols: [1, 4, 5, 6] });
+  $("#var-table").innerHTML = tbl(["變數", "型態", "有效", "缺失", "缺失率", "格式錯誤", "摘要", "極端值", ""], rows, { leftCols: [1, 6, 7, 8] });
 
-  renderDataWorkspace(outInfo);
   const outSet = new Set(Object.entries(outInfo).flatMap(([n, o]) => o.map(i => i + "|" + n)));
   const indices = healthPreviewIndices(), lim = S.previewLimit || 100, show = indices.slice(0, lim);
   if (EDIT) return;
-  $("#preview").innerHTML = `<table class="apa"><thead><tr><th class="num" scope="col">資料列號</th>${names.map(n => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${show.map(i => { const r = S.rows[i]; return `<tr data-rid="${esc(r.__id)}"><td class="num rowno">${i + 1}<button class="delrow" type="button" data-delrow="${esc(r.__id)}" aria-label="刪除第 ${i + 1} 列">×</button></td>${names.map(n => { const v = r[n], k = DataHealth.kind(v, varType(n), S.missCodes), o = outSet.has(i + "|" + n); return `<td class="ed ${k === "missing" ? "cell-miss" : k === "invalid" ? "cell-invalid" : o ? "cell-out" : healthCellClass(i, n)}${varType(n) === "num" ? " num" : ""}" data-col="${esc(n)}" tabindex="0" aria-label="第 ${i + 1} 列 ${esc(n)}：${k === "missing" ? "缺失" : esc(v)}，按 Enter 編輯">${k === "missing" ? "缺失" : esc(v)}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table>${!indices.length ? '<p class="hint" style="padding:20px">沒有符合此條件的資料列。</p>' : ""}${indices.length > lim ? `<div style="padding:10px"><button class="btn ghost sm" type="button" id="more-rows">再顯示 200 列（符合 ${indices.length} 列）</button></div>` : ""}`;
+  $("#preview").innerHTML = `<table class="apa"><thead><tr><th class="num" scope="col">資料列號</th>${names.map(n => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${show.map(i => { const r = S.rows[i]; return `<tr data-rid="${esc(r.__id)}"><td class="num rowno">${i + 1}<button class="delrow" type="button" data-delrow="${esc(r.__id)}"${S.rows.length <= 1 ? " disabled" : ""} aria-label="刪除第 ${i + 1} 列">×</button></td>${names.map(n => { const v = r[n], k = DataHealth.kind(v, varType(n), S.missCodes), o = outSet.has(i + "|" + n); return `<td class="ed ${k === "missing" ? "cell-miss" : k === "invalid" ? "cell-invalid" : o ? "cell-out" : healthCellClass(i, n)}${varType(n) === "num" ? " num" : ""}" data-col="${esc(n)}" tabindex="0" aria-label="第 ${i + 1} 列 ${esc(n)}：${k === "missing" ? "缺失" : esc(v)}，按 Enter 編輯">${k === "missing" ? "缺失" : esc(v)}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table>${!indices.length ? '<p class="hint" style="padding:20px">沒有符合此條件的資料列。</p>' : ""}${indices.length > lim ? `<div style="padding:10px"><button class="btn ghost sm" type="button" id="more-rows">再顯示 200 列（符合 ${indices.length} 列）</button></div>` : ""}`;
   $("#preview-note").textContent = "點擊儲存格或按 Enter 編輯 · 橘：缺失 · 粉紅：格式錯誤 · 紫：疑似缺失碼 · 紅：極端值";
   $("#preview-count").textContent = `顯示 ${show.length} / ${indices.length} 列（目前共 ${N} 列）`;
-  renderDataAutoFix(dup);
 }
 
-/* ------------------------------------------------------------------ Smart Data Self-Correction Scanner */
-let DATA_FIXES = [];
-function scanDataAutoFixes(dupCount) {
+function scanDataAutoFixes() {
   const fixes = [];
-  const names = S.vars.map(v => v.name);
-  // 1. Sentinel missing codes (-99, -999, 999, 9999)
-  const sentinels = ["-99", "-999", "999", "9999"];
-  const hitCodes = new Set();
-  S.rows.forEach(r => names.forEach(n => {
-    const val = String(r[n] ?? "").trim();
-    if (sentinels.includes(val) && !S.missCodes.has(val)) hitCodes.add(val);
-  }));
-  if (hitCodes.size) {
-    const list = [...hitCodes];
-    fixes.push({ id: "fix-miss", kind: "miss", codes: list, msg: `偵測到疑似缺失值代碼「${list.join("、")}」（若不處理會嚴重扭曲平均數與標準差）`, btn: `設為缺失值` });
-  }
-  // 2. Duplicate rows
-  if (dupCount > 0) {
-    fixes.push({ id: "fix-dup", kind: "dedupe", msg: `偵測到 ${dupCount} 列完全重複的受試者資料`, btn: `移除重複列` });
-  }
   // 3. ID-like columns misclassified as numeric
   S.vars.filter(v => v.type === "num" && /(id|編號|學號|code|序號)$/i.test(v.name)).forEach(v => {
     fixes.push({ id: "fix-id-" + v.name, kind: "type-cat", v: v.name, msg: `「${v.name}」像是受試者編號卻被判為數值變數`, btn: `改為類別型態` });
   });
   // 4. Negative-correlation reverse-scored Likert scale items (same prefix + digit, e.g. 依從性1..4)
-  const groups = {};
+  const groups = Object.create(null);
   S.vars.filter(v => v.type === "num" && !v.name.endsWith("_反向")).forEach(v => {
     const m = v.name.match(/^(.+?)(\d+)$/);
     if (m) { (groups[m[1]] = groups[m[1]] || []).push(v.name); }
@@ -569,30 +529,6 @@ function scanDataAutoFixes(dupCount) {
     });
   });
   return fixes;
-}
-
-function renderDataAutoFix(dupCount) {
-  const box = $("#autofix-panel");
-  if (!box) return;
-  DATA_FIXES = scanDataAutoFixes(dupCount);
-  if (!DATA_FIXES.length) { box.hidden = true; box.innerHTML = ""; return; }
-  box.hidden = false;
-  box.innerHTML = `<div class="row" style="justify-content:space-between"><div><span class="cat-kicker">✦ SELF-CORRECTION ENGINE</span><h2>偵測到 ${DATA_FIXES.length} 項潛在資料問題（可自動糾錯）</h2></div><button class="btn sm" type="button" id="autofix-all">✦ 一鍵全部自動糾錯</button></div>
-    <div class="autofix-list">${DATA_FIXES.map((f, i) => `<div class="autofix-item"><span>${esc(f.msg)}</span><button class="btn ghost sm" type="button" data-datafix="${i}">${esc(f.btn)}</button></div>`).join("")}</div>`;
-}
-
-function runDataFix(f) {
-  if (!f) return;
-  if (f.kind === "miss") {
-    const merged = [...new Set([...S.missCodes, ...f.codes])];
-    doOp({ t: "miss", codes: merged });
-  } else if (f.kind === "dedupe") {
-    doOp({ t: "dedupe" });
-  } else if (f.kind === "type-cat") {
-    doOp({ t: "type", v: f.v, to: "cat" });
-  } else if (f.kind === "reverse") {
-    doOp({ t: "reverse", v: f.v, nn: f.v + "_反向", lo: f.lo, hi: f.hi });
-  }
 }
 
 $("#preview").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("td.ed")) { e.preventDefault(); e.target.click(); } });
@@ -627,7 +563,7 @@ function cellStr(v) {
 let wbPending = null;
 function loadSheet(wb, name, fname) {
   const arr = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" }).map(r => r.map(cellStr));
-  try { loadArray(arr, `${fname}（${name}）`); showDataErr(""); S.results = []; renderResults(); $("#sheet-pick").hidden = true; wbPending = null; toast("工作表已載入"); }
+  try { loadArray(arr, `${fname}（${name}）`); showDataErr(""); S.results = []; renderResults(); $("#sheet-pick").hidden = true; wbPending = null; $("#data-import").open = false; toast("工作表已載入"); }
   catch (x) { showDataErr(`工作表「${name}」：${x.message}`); }
 }
 function readFile(file) {
@@ -682,7 +618,7 @@ function fileToSheets(file, done, err) {
 function arrToTable(arr) {
   arr = arr.filter(r => r.some(x => String(x ?? "").trim() !== "")); if (arr.length < 2) return null;
   const width = Math.max(...arr.map(r => r.length)), seen = {};
-  const names = Array.from({ length: width }, (_, i) => { const base = String(arr[0][i] ?? "").trim() || "V" + (i + 1); let n = base, k = 2; while (seen[n]) n = base + "_" + k++; seen[n] = 1; return n; });
+  const names = Array.from({ length: width }, (_, i) => { const base = String(arr[0][i] ?? "").trim() || "V" + (i + 1); let n = base, k = 2; while (seen[n] || n === "__id") n = base + "_" + k++; seen[n] = 1; return n; });
   return { names, rows: arr.slice(1).map(r => { const o = {}; names.forEach((n, i) => o[n] = String(r[i] ?? "").trim()); return o; }) };
 }
 const normKey = v => { const s = String(v ?? "").trim(); return s !== "" && isFinite(+s) ? String(+s) : s; };
@@ -743,6 +679,7 @@ function mergeApply(x) {
     const used = new Set(), out = [];
     S.rows.forEach(row => { const kk = normKey(row[x.lk]), r = rmap.get(kk); if (!r && how === "inner") return; if (r) used.add(kk); const o = { ...row }; newCols.forEach(([n, nn]) => o[nn] = r ? r[n] : ""); out.push(o); });
     if (how === "full") rmap.forEach((r, kk) => { if (used.has(kk)) return; const o = { __id: nid() }; cur.forEach(n => o[n] = ""); o[x.lk] = r[x.rk]; newCols.forEach(([n, nn]) => o[nn] = r[n]); out.push(o); });
+    if (before && !out.length) { toast("沒有符合的合併資料，已保留原表。"); return null; }
     S.rows = out;
   }
   newCols.forEach(([, nn]) => S.vars.push({ name: nn, type: inferType(nn) }));
@@ -786,15 +723,18 @@ function doL2W() {
 
 /* ------------------------------------------------------------------ Form Helpers & Analysis Execution */
 function varOptions(type, sel, empty = "— 請選擇 —") {
-  const list = S.vars.filter(v => type === "any" || v.type === type);
+  const list = analysisVars().filter(v => type === "any" || v.type === type);
   return `<option value="">${empty}</option>` + list.map(v => `<option value="${esc(v.name)}"${v.name === sel ? " selected" : ""}>${esc(v.name)}（${v.type === "num" ? "數值" : "類別"}）</option>`).join("");
 }
 function multiList(id, sel = [], type = "any") {
-  return `<div class="checks-list" id="${id}">${S.vars.map((v, i) => [v, i]).filter(([v]) => type === "any" || v.type === type).map(([v, i]) => `<label><input type="checkbox" id="${id}-${i}" value="${esc(v.name)}"${sel.includes(v.name) ? " checked" : ""}> ${esc(v.name)}<span class="tag">${v.type === "num" ? "數值" : "類別"}</span></label>`).join("")}</div>`;
+  return `<div class="checks-list" id="${id}">${analysisVars().map((v, i) => [v, i]).filter(([v]) => type === "any" || v.type === type).map(([v, i]) => `<label><input type="checkbox" id="${id}-${i}" value="${esc(v.name)}"${sel.includes(v.name) ? " checked" : ""}> ${esc(v.name)}<span class="tag">${v.type === "num" ? "數值" : "類別"}</span></label>`).join("")}</div>`;
 }
 
 let formState = { method: "rm", p: { times: ["基準期HbA1c", "第8週HbA1c", "第16週HbA1c"], g: "療程組別", id: "受試者ID" } };
 function renderForm() {
+  const hidden = S.vars.filter(v => v.excluded);
+  $("#analysis-exclusions").hidden = !hidden.length;
+  $("#analysis-exclusions").innerHTML = hidden.length ? `暫不分析：${hidden.map(v => esc(v.name)).join("、")}。<a href="#data">回資料健檢管理</a>` : "";
   $("#m-method").innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}"${k === formState.method ? " selected" : ""}>${m.name}</option>`).join("");
   const m = METHODS[formState.method], p = formState.p;
   $("#m-fields").innerHTML = m.fields.map(f => {
@@ -824,12 +764,12 @@ function readForm() {
 
 function smartParamsFor(method) {
   const ns = numVars(), cs = catVars();
-  const has = n => S.vars.some(v => v.name === n);
+  const has = n => analysisVars().some(v => v.name === n);
   const twoCats = cs.filter(c => levels(c).length === 2);
   const multiCats = cs.filter(c => levels(c).length >= 3 && levels(c).length <= 8);
-  const bio = has("基準期HbA1c");
+  const bio = has("基準期HbA1c") && !S.vars.some(v => v.excluded);
   switch (method) {
-    case "desc": return { vars: bio ? ["療程組別", "年齡", "BMI", "基準期HbA1c", "第8週HbA1c"] : S.vars.slice(0, 5).map(v => v.name) };
+    case "desc": return { vars: bio ? ["療程組別", "年齡", "BMI", "基準期HbA1c", "第8週HbA1c"] : analysisVars().slice(0, 5).map(v => v.name) };
     case "onesamp": return { y: bio ? "第8週HbA1c" : ns[0] || "", mu: bio ? 7.0 : 0 };
     case "ttest": return { y: bio ? "第8週HbA1c" : ns[0] || "", g: twoCats[0] || cs[0] || "" };
     case "paired": return { x1: bio ? "基準期HbA1c" : ns[0] || "", x2: bio ? "第8週HbA1c" : ns[1] || "" };
@@ -884,6 +824,7 @@ $("#m-run").addEventListener("click", () => {
 });
 
 function runAnalysis(method, params, quiet) {
+  requireAnalysisVars(method, params);
   const r = RUN[method](params);
   r.id = ++S.seq; r.params = JSON.parse(JSON.stringify(params)); r.method = method; r.time = nowTime(); r.excluded = S.rows.length - r.n;
   r.dataStamp = dataStamp();
@@ -908,7 +849,7 @@ function axisPanel(r) {
 
 function rerunCharts(r) {
   AXIS_OV = r.axis || null;
-  try { const nr = RUN[r.method](r.params); r.charts = nr.charts; }
+  try { requireAnalysisVars(r.method, r.params); const nr = RUN[r.method](r.params); r.charts = nr.charts; }
   catch (e) { toast("請重新執行分析以更新圖表"); }
   finally { AXIS_OV = null; }
   r.axisOpen = true; renderResults(); animateFresh(r.id);
@@ -988,7 +929,7 @@ async function aiExplain(id, btn) {
 }
 
 function varMeta() {
-  return S.vars.map(v => {
+  return analysisVars().map(v => {
     if (v.type === "num") { const a = cases([v.name]).map(r => +r[v.name]); return `- ${v.name}（數值，有效 ${a.length} 筆${a.length > 1 ? `，範圍 ${fx(Math.min(...a), 1)}～${fx(Math.max(...a), 1)}` : ""}）`; }
     const lv = levels(v.name); return `- ${v.name}（類別，${lv.length} 類${lv.length <= 8 ? `：${lv.join("、")}` : ""}）`;
   }).join("\n");
@@ -996,7 +937,7 @@ function varMeta() {
 function validateRec(method, params) {
   const M = METHODS[method]; if (!M) return null; const p = {};
   for (const f of M.fields) {
-    const ok = n => S.vars.some(v => v.name === n && (f.type === "any" || v.type === f.type));
+    const ok = n => analysisVars().some(v => v.name === n && (f.type === "any" || v.type === f.type));
     if (f.factors) { const fs = (Array.isArray(params.factors) ? params.factors : []).map((x, i) => ({ name: String((x && x.name) || `因素${i + 1}`), items: (Array.isArray(x && x.items) ? x.items : []).filter(ok) })).filter(x => x.items.length >= 2); if (!fs.length) return null; p.factors = fs; continue; }
     if (f.optional) { p[f.k] = params[f.k] && ok(params[f.k]) ? params[f.k] : ""; continue; }
     if (f.multi) { const arr = (Array.isArray(params[f.k]) ? params[f.k] : []).filter(ok); if (!arr.length) return null; p[f.k] = arr; }
@@ -1217,7 +1158,7 @@ let adv = { q: "compare", sel: {} };
 function renderAdvisor() {
   $("#q-cards").innerHTML = QS.map(([k, t, d], idx) => `<label class="q-card"><input type="radio" name="advq" value="${k}"${adv.q === k ? " checked" : ""}><span class="q-idx">0${idx + 1}</span><b>${t}</b><span>${d}</span></label>`).join("");
   const s = adv.sel, F = {
-    describe: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">選擇要摘要的變數</span>${multiList("adv-vars", s.vars?.length ? s.vars : S.vars.slice(0, 4).map(v => v.name))}</div>`,
+    describe: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">選擇要摘要的變數</span>${multiList("adv-vars", s.vars?.length ? s.vars : analysisVars().slice(0, 4).map(v => v.name))}</div>`,
     reliab: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">同一量表題項</span>${multiList("adv-items", s.items || [], "num")}</div>`,
     cfa: () => `<div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">驗證題項（單一因素；多因素可於分析頁新增）</span>${multiList("adv-citems", s.citems || [], "num")}</div>`,
     repeated: () => `<div class="stack"><div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">各時間點測量</span>${multiList("adv-times", s.times || [], "num")}</div><div class="power-grid"><label class="f">分組（選填）<select id="adv-rg">${varOptions("cat", s.rg, "（不分組）")}</select></label><label class="f">受試者編號（選填）<select id="adv-rid">${varOptions("any", s.rid, "（不使用）")}</select></label></div></div>`,
@@ -1227,6 +1168,7 @@ function renderAdvisor() {
     predict: () => `<div class="stack"><label class="f">結果變數<select id="adv-y">${varOptions("any", s.y)}</select></label><div class="f" style="display:flex;flex-direction:column;gap:5px"><span class="hint">預測變數</span>${multiList("adv-preds", s.preds || [])}</div></div>`
   };
   $("#adv-fields").innerHTML = F[adv.q]();
+  readAdv();
   renderRec();
 }
 function readAdv() {
@@ -1438,7 +1380,6 @@ document.addEventListener("click", async e => {
   if (b.classList.contains("load-sample-bio")) { tryLoad(sampleBioCSV(), "生統臨床範例（60 人）"); return; }
   if (b.classList.contains("load-sample-edu")) { tryLoad(sampleEduCSV(), "教學研究範例（60 人）"); return; }
   if (b.id === "empty-pick") { $("#file-in").click(); return; }
-  if (b.id === "dedupe" && doOp({ t: "dedupe" })) { toast("已移除重複列"); return; }
   if (b.id === "more-rows") { S.previewLimit = (S.previewLimit || 100) + 200; refreshData(); return; }
   if (b.id === "mg-cancel") { MG = null; renderMerge(); return; }
   if (b.id === "mg-go" && MG) { doMerge(); return; }
@@ -1500,19 +1441,6 @@ document.addEventListener("click", async e => {
   if (b.dataset.dlTex) { const r = S.results.find(x => x.id === +b.dataset.dlTex); if (r) saveFile(`BioNova_${r.method}_${today()}.tex`, resultToLaTeX(r), "application/x-tex;charset=utf-8"); return; }
   if (b.dataset.dlMd) { const r = S.results.find(x => x.id === +b.dataset.dlMd); if (r) saveFile(`BioNova_${r.method}_${today()}.md`, resultToMD(r), "text/markdown;charset=utf-8"); return; }
 
-  // Data Auto-Fix triggers
-  if (b.id === "autofix-all") {
-    const list = [...DATA_FIXES];
-    list.forEach(runDataFix);
-    toast(`✦ 已自動完成 ${list.length} 項資料糾錯`);
-    return;
-  }
-  if (b.dataset.datafix != null) {
-    const f = DATA_FIXES[+b.dataset.datafix];
-    if (f) { runDataFix(f); toast("✦ 已完成資料自動糾錯"); }
-    return;
-  }
-
   // Analysis Error Recovery trigger
   if (b.id === "m-recover-go" && PENDING_RECOVERY) {
     const rec = PENDING_RECOVERY; PENDING_RECOVERY = null;
@@ -1528,6 +1456,7 @@ document.addEventListener("click", async e => {
     const [rid, idx] = b.dataset.resfix.split(":").map(Number);
     const r = S.results.find(x => x.id === rid), fxItem = r && r.fixes && r.fixes[idx];
     if (!fxItem) return;
+    try { requireAnalysisVars(r.method, r.params); } catch (err) { toast(err.message); return; }
     if (fxItem.kind === "reverse-rerun") {
       const newItems = [...(r.params.items || [])];
       fxItem.items.forEach(item => {

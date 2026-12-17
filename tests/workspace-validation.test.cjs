@@ -34,3 +34,15 @@ test('all-deleted projects remain resumable with their column definitions', () =
   const p=fixture(); p.state.rows=[];
   const v=validate(p); assert.deepEqual(v.state.rows,[]); assert.equal(v.state.vars[0].name,'a');
 });
+test('workspace retains exclusion, flags and current item, ignored values stay in the raw export', () => {
+  const p=fixture(); p.state.vars[0].excluded=true; p.state.flags=['saved',null]; p.state.reviewKey='test';
+  const v=validate(p);
+  assert.equal(v.state.vars[0].excluded,true); assert.deepEqual(v.state.flags,['saved']); assert.equal(v.state.reviewKey,'test');
+  context.saved=v.state;
+  vm.runInContext('S.vars=saved.vars; S.rows=saved.rows',context);
+  assert.equal(vm.runInContext('numVars().length',context),0);
+  assert.equal(vm.runInContext('toCSV()',context),'a\n1\n');
+  assert.throws(()=>vm.runInContext('requireAnalysisVars("desc",{vars:["a"]})',context),/暫不分析/);
+  assert.throws(()=>vm.runInContext('requireAnalysisVars("cfa",{factors:[{items:["a"]}]})',context),/暫不分析/);
+  assert.throws(()=>vm.runInContext('requireAnalysisVars("ttest",{y:"lost"})',context),/已刪除/);
+});
