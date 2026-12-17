@@ -1,6 +1,6 @@
 /* ==========================================================================
    BioNova Publication Chart Engine & Seaborn-Ready Style Studio
-   19 built-in styles (incl. BioNova Starry, Python seaborn darkgrid/whitegrid,
+   20 built-in styles (incl. BioNova Starry, Python seaborn darkgrid/whitegrid,
    Nature, Lancet, APA, SPSS, ggplot2, Stata, SAS) + Custom Style Editor
    + Per-Chart Axis Min/Max/Step + SVG & High-DPI PNG Export
    ========================================================================== */
@@ -17,7 +17,7 @@ function nice(lo, hi, c = 5) {
   const a = Math.floor(lo / st) * st;
   const b = Math.ceil(hi / st) * st;
   const t = [];
-  for (let v = a; v <= b + st * 1e-6; v += st) t.push(+v.toPrecision(12));
+  for (let j = 0; j <= Math.round((b-a)/st) && j <= 100; j++) t.push(+(a+j*st).toPrecision(14));
   return { lo: a, hi: b, ticks: t };
 }
 
@@ -30,7 +30,7 @@ function axisOverride(n, o, c) {
     ticks = [];
     const st = o.step;
     const a = Math.ceil(lo / st - 1e-9) * st;
-    for (let v = a; v <= hi + st * 1e-6; v += st) ticks.push(+v.toPrecision(12));
+    for (let j = 0; j <= 60 && a+j*st <= hi+st*1e-6; j++) ticks.push(+(a+j*st).toPrecision(14));
   } else {
     ticks = nice(lo, hi, c).ticks.filter(v => v >= lo - 1e-9 && v <= hi + 1e-9);
   }
@@ -50,29 +50,69 @@ function lin(lo, hi, r0, r1, c) {
 
 const svgOpen = (W, H, label) => `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">`;
 
+// Keep ticks distinct for small concentrations as well as large counts.
+function tickLabel(v, ticks) {
+  if (ticks.length < 2) return String(v);
+  const step = Math.abs(ticks[1] - ticks[0]);
+  if (Math.abs(v) < step * 1e-8) return "0";
+  const decimals = Math.max(0, Math.min(12, Math.ceil(-Math.log10(step)) + 1));
+  const n = +v.toFixed(decimals);
+  return Math.abs(v) < 0.0001 || Math.abs(v) >= 1e6 ? v.toExponential(Math.min(13,Math.max(1,Math.ceil(Math.log10(Math.abs(v)/step))+1))) : String(n);
+}
+function categoryAxis(m, W, H, title) {
+  return `<line class="axis" x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}"/><text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H-8}" text-anchor="middle">${esc(title)}</text>`;
+}
+function verticalTitle(name, center) {
+  return `<text class="ttl" transform="translate(16 ${center}) rotate(-90)" text-anchor="middle">${esc(name)}</text>`;
+}
+const dashSeries = i => ["", "8 4", "3 3", "10 3 2 3", "5 3 2 3", "12 4", "2 5", "10 4 2 4 2 4"][i % 8];
+const dashAttr = i => dashSeries(i) ? ` stroke-dasharray="${dashSeries(i)}"` : "";
+function marker(x, y, i, title = "") {
+  const common = `fill="${col(i)}" stroke="var(--surface)" stroke-width="1"`;
+  const tip = title ? `<title>${esc(title)}</title>` : "";
+  const shape = [`<circle cx="0" cy="0" r="4.7" ${common}>${tip}</circle>`,
+    `<rect x="-4.2" y="-4.2" width="8.4" height="8.4" ${common}>${tip}</rect>`,
+    `<path d="M0 -5.7L5.4 4.3H-5.4Z" ${common}>${tip}</path>`,
+    `<path d="M0 -6L5 0L0 6L-5 0Z" ${common}>${tip}</path>`][i % 4];
+  return `<g transform="translate(${x} ${y})">${shape}</g>`;
+}
+function legend(names, left, kind, width = 560) {
+  let x = left, y = 17, html = "";
+  names.forEach((name, i) => {
+    const icon = kind === "bar" ? 17 : 36;
+    const length = icon + 22 + Array.from(String(name)).reduce((a,c) => a + (c.charCodeAt(0) < 128 ? 8 : 14), 0);
+    if (x > left && x + length > width - 10) { x = left; y += 23; }
+    const key = kind === "bar" ? `<rect x="0" y="-6" width="12" height="12" fill="${col(i)}"/>`
+      : `<line x1="0" y1="0" x2="29" y2="0" stroke="${col(i)}" stroke-width="2.3"${dashAttr(i)}/>` + (kind === "line" ? marker(14,0,i) : "");
+    html += `<g class="series-key" transform="translate(${x} ${y})">${key}<text class="lbl" x="${icon}" y="4">${esc(name)}</text></g>`;
+    x += length;
+  });
+  return { html, top: names.length ? y + 21 : 16 };
+}
 function yAxis(f, m, W) {
   const top = f(f.hi), bot = f(f.lo);
   return `<rect class="panel" x="${m.l}" y="${top.toFixed(1)}" width="${W - m.r - m.l}" height="${(bot - top).toFixed(1)}"/><line class="yaxis" x1="${m.l}" x2="${m.l}" y1="${top.toFixed(1)}" y2="${bot.toFixed(1)}"/>` +
-    f.ticks.map(v => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${f(v).toFixed(1)}" y2="${f(v).toFixed(1)}"/><text class="tk" x="${m.l - 6}" y="${(f(v) + 4).toFixed(1)}" text-anchor="end">${ft(v)}</text>`).join("");
+    f.ticks.map(v => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${f(v).toFixed(1)}" y2="${f(v).toFixed(1)}"/><line class="yaxis" x1="${m.l - 4}" x2="${m.l}" y1="${f(v)}" y2="${f(v)}"/><text class="tk" x="${m.l - 8}" y="${(f(v) + 4).toFixed(1)}" text-anchor="end">${tickLabel(v, f.ticks)}</text>`).join("");
 }
 
 function xAxis(f, m, H) {
   return `<line class="axis" x1="${f(f.lo)}" x2="${f(f.hi)}" y1="${H - m.b}" y2="${H - m.b}"/>` +
-    f.ticks.map(v => `<text class="tk" x="${f(v).toFixed(1)}" y="${H - m.b + 15}" text-anchor="middle">${ft(v)}</text>`).join("");
+    f.ticks.map(v => `<line class="axis" x1="${f(v)}" x2="${f(v)}" y1="${H-m.b}" y2="${H-m.b+4}"/><text class="tk" x="${f(v).toFixed(1)}" y="${H - m.b + 19}" text-anchor="middle">${tickLabel(v, f.ticks)}</text>`).join("");
 }
 
 const col = i => `var(--c${(i % 6) + 1})`;
 
 function svgHist(a, name, opt = {}) {
-  const W = 560, H = 235, m = { l: 46, r: 16, t: 14, b: 42 }, n = a.length;
-  const lo = Math.min(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : Infinity);
-  const hi = Math.max(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : -Infinity);
+  const W = 560, H = 235, m = { l: 62, r: 24, t: 16, b: 50 }, n = a.length;
+  let lo = Math.min(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : Infinity);
+  let hi = Math.max(...a, opt.ref != null && isFinite(opt.ref) ? opt.ref : -Infinity);
+  if (hi === lo) { lo -= 0.5; hi += 0.5; }
   const k = Math.max(5, Math.min(18, Math.ceil(Math.log2(n) + 1)));
   const w = (hi - lo) / k || 1;
   const cnt = new Array(k).fill(0);
   a.forEach(v => { let i = Math.floor((v - lo) / w); if (i >= k) i = k - 1; if (i < 0) i = 0; cnt[i]++; });
-  const mu = mean(a), s = sd(a) || 1;
-  const pdf = x => Math.exp(-0.5 * ((x - mu) / s) ** 2) / (s * Math.sqrt(2 * Math.PI)) * n * w;
+  const mu = mean(a), s = sd(a);
+  const pdf = x => !s ? 0 : Math.exp(-0.5 * ((x - mu) / s) ** 2) / (s * Math.sqrt(2 * Math.PI)) * n * w;
   const xs = lin(lo, hi, m.l, W - m.r), ys = lin(0, Math.max(...cnt, pdf(mu)), H - m.b, m.t, 4);
   let o = svgOpen(W, H, `${name} 直方圖`) + yAxis(ys, m, W) + xAxis(xs, m, H);
   cnt.forEach((c, i) => {
@@ -84,18 +124,18 @@ function svgHist(a, name, opt = {}) {
     const x = lo + (hi - lo) * i / 80;
     d += (i ? "L" : "M") + xs(x).toFixed(1) + " " + ys(pdf(x)).toFixed(1);
   }
-  o += `<path d="${d}" fill="none" stroke="var(--c2)" stroke-width="2.2"/>`;
+  if (s) o += `<path d="${d}" fill="none" stroke="var(--c2)" stroke-width="2.2"/>`;
   if (opt.ref != null && isFinite(opt.ref)) {
     const rx = xs(opt.ref);
     o += `<line x1="${rx.toFixed(1)}" x2="${rx.toFixed(1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--c3)" stroke-width="2" stroke-dasharray="4 3"/>`;
     o += `<text class="tk" x="${(rx + 5).toFixed(1)}" y="${m.t + 12}" style="fill:var(--c3)">μ₀ = ${fx(opt.ref)}</text>`;
   }
-  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(name)}（曲線為對應常態密度曲線）</text></svg>`;
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(name)}</text>${verticalTitle("次數", (m.t + H - m.b) / 2)}</svg>`;
   return o;
 }
 
 function svgQQ(a, name) {
-  const W = 320, H = 265, m = { l: 42, r: 14, t: 14, b: 42 }, n = a.length;
+  const W = 395, H = 377, m = { l: 59, r: 24, t: 16, b: 49 }, n = a.length;
   const s = sorted(a), mu = mean(a), sdv = sd(a) || 1;
   const pts = s.map((v, i) => [qnorm((i + 1 - 0.375) / (n + 0.25)), (v - mu) / sdv]);
   const r = Math.max(2.5, ...pts.map(p => Math.max(Math.abs(p[0]), Math.abs(p[1]))));
@@ -103,20 +143,22 @@ function svgQQ(a, name) {
   let o = svgOpen(W, H, `${name} 常態 Q-Q 圖`) + yAxis(ys, m, W) + xAxis(xs, m, H);
   o += `<line x1="${xs(xs.lo)}" y1="${ys(xs.lo)}" x2="${xs(xs.hi)}" y2="${ys(xs.hi)}" stroke="var(--c2)" stroke-width="1.6" stroke-dasharray="4 2"/>`;
   pts.forEach(p => { o += `<circle cx="${xs(p[0]).toFixed(1)}" cy="${ys(p[1]).toFixed(1)}" r="3.2" fill="var(--c1)" fill-opacity=".72"/>`; });
-  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">理論常態分位數（越貼線越接近常態）</text></svg>`;
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">理論常態分位數</text>${verticalTitle("標準化樣本分位數", (m.t + H - m.b) / 2)}</svg>`;
   return o;
 }
 
-function svgGroups(groups, labels, yname) {
-  const W = 560, H = 285, m = { l: 50, r: 16, t: 16, b: 48 }, all = groups.flat();
+function svgGroups(groups, labels, yname, groupName = "組別") {
+  const W = 560, H = 332, m = { l: 65, r: 19, t: 16, b: 72 };
+  const all = groups.flatMap(g => g.length > 1 ? [...g, ...meanCI(g)] : g);
   const ys = lin(Math.min(...all), Math.max(...all), H - m.b, m.t), bw = (W - m.l - m.r) / groups.length;
-  let o = svgOpen(W, H, `${yname} 各組分布`) + yAxis(ys, m, W);
+  let o = svgOpen(W, H, `${yname} 各組分布`) + yAxis(ys, m, W) + verticalTitle(yname,(m.t + H - m.b) / 2);
+  o += categoryAxis(m,W,H,groupName);
   groups.forEach((g, i) => {
     const cx = m.l + bw * (i + 0.5);
     const q1 = quant(g, 0.25), q3 = quant(g, 0.75), md = quant(g, 0.5), iq = q3 - q1;
     const inside = g.filter(v => v >= q1 - 1.5 * iq && v <= q3 + 1.5 * iq);
     const lo = Math.min(...(inside.length ? inside : g)), hi = Math.max(...(inside.length ? inside : g));
-    const bwid = Math.min(48, bw * 0.34), bx = cx - bwid / 2 - 12, c = col(i);
+    const bwid = Math.min(48, bw * 0.34), bx = cx - bwid / 2 - Math.min(10,bw * .18), c = col(i);
     o += `<line x1="${bx + bwid / 2}" x2="${bx + bwid / 2}" y1="${ys(lo)}" y2="${ys(hi)}" stroke="${c}" stroke-width="1.3"/>`;
     o += `<rect x="${bx}" y="${ys(q3)}" width="${bwid}" height="${Math.max(1, ys(q1) - ys(q3))}" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="1.5" rx="3"/>`;
     o += `<line x1="${bx}" x2="${bx + bwid}" y1="${ys(md)}" y2="${ys(md)}" stroke="${c}" stroke-width="2.5"/>`;
@@ -126,7 +168,7 @@ function svgGroups(groups, labels, yname) {
       o += `<circle cx="${jx.toFixed(1)}" cy="${ys(v).toFixed(1)}" r="${out ? 3.8 : 2.7}" fill="${out ? "var(--bad)" : c}" fill-opacity="${out ? 1 : 0.52}"><title>${esc(labels[i])}：${fx(v)}${out ? "（極端值）" : ""}</title></circle>`;
     });
     if (g.length > 1) {
-      const [l, h] = meanCI(g), mx = bx + bwid + 16, my = ys(mean(g));
+      const [l, h] = meanCI(g), mx = bx + bwid + Math.min(15, bw * .3), my = ys(mean(g));
       o += `<line x1="${mx}" x2="${mx}" y1="${ys(h)}" y2="${ys(l)}" stroke="var(--ink)" stroke-width="1.7"/>`;
       o += `<line x1="${mx - 4.5}" x2="${mx + 4.5}" y1="${ys(h)}" y2="${ys(h)}" stroke="var(--ink)" stroke-width="1.5"/>`;
       o += `<line x1="${mx - 4.5}" x2="${mx + 4.5}" y1="${ys(l)}" y2="${ys(l)}" stroke="var(--ink)" stroke-width="1.5"/>`;
@@ -138,7 +180,7 @@ function svgGroups(groups, labels, yname) {
 }
 
 function svgScatter(x, y, xn, yn, opt = {}) {
-  const W = 560, H = 295, m = { l: 52, r: 16, t: 16, b: 46 };
+  const W = 560, H = 295, m = { l: 65, r: 24, t: 16, b: 50 };
   const xs = lin(Math.min(...x), Math.max(...x), m.l, W - m.r);
   const ys = lin(Math.min(...y, opt.zero ? 0 : Infinity), Math.max(...y, opt.zero ? 0 : -Infinity), H - m.b, m.t);
   let o = svgOpen(W, H, `${xn} 與 ${yn} 散佈圖`) + yAxis(ys, m, W) + xAxis(xs, m, H);
@@ -162,32 +204,29 @@ function svgScatter(x, y, xn, yn, opt = {}) {
 }
 
 function svgBars(labels, counts, name) {
-  const W = 560, rowH = 28, m = { l: 112, r: 68, t: 8, b: 8 }, H = m.t + m.b + labels.length * rowH;
+  const W = 560, rowH = 28, m = { l: 130, r: 103, t: 8, b: 32 }, H = m.t + m.b + labels.length * rowH;
   const mx = Math.max(...counts, 1), tot = sum(counts) || 1;
-  let o = svgOpen(W, H, `${name} 次數分配`);
+  let o = svgOpen(W, H, `${name} 次數分配`) + categoryAxis(m,W,H,"次數（%）");
   labels.forEach((l, i) => {
     const y = m.t + i * rowH, w = (W - m.l - m.r) * counts[i] / mx;
-    o += `<text class="lbl" x="${m.l - 8}" y="${y + 18}" text-anchor="end">${esc(String(l).slice(0, 10))}</text>`;
-    o += `<rect x="${m.l}" y="${y + 5}" width="${Math.max(1, w).toFixed(1)}" height="${rowH - 10}" fill="var(--c1)" fill-opacity=".8" rx="3"/>`;
+    o += `<text class="lbl" x="${m.l - 8}" y="${y + 18}" text-anchor="end">${esc(l)}</text>`;
+    o += `<rect x="${m.l}" y="${y + 5}" width="${Math.max(0, w).toFixed(1)}" height="${rowH - 10}" fill="var(--c1)" fill-opacity=".8" rx="3"/>`;
     o += `<text class="tk" x="${(m.l + w + 7).toFixed(1)}" y="${y + 18}">${counts[i]}（${fx(100 * counts[i] / tot, 0)}%）</text>`;
   });
   return o + "</svg>";
 }
 
 function svgStack(O, la, lb, an, bn) {
-  const W = 560, rowH = 32, m = { l: 98, r: 16, t: 36, b: 10 }, H = m.t + m.b + la.length * rowH;
-  let o = svgOpen(W, H, `${an} × ${bn} 百分比堆疊圖`), lx = m.l;
-  lb.forEach((b, j) => {
-    o += `<rect x="${lx}" y="9" width="11" height="11" fill="${col(j)}" rx="2.5"/><text class="lbl" x="${lx + 15}" y="19">${esc(String(b).slice(0, 8))}</text>`;
-    lx += 26 + Math.min(8, String(b).length) * 13;
-  });
+  const keys = legend(lb, 106, "bar");
+  const W = 560, rowH = 32, m = { l: 106, r: 16, t: keys.top, b: 10 }, H = m.t + m.b + la.length * rowH;
+  let o = svgOpen(W, H, `${an} × ${bn} 百分比堆疊圖`) + keys.html;
   la.forEach((a, i) => {
     const y = m.t + i * rowH, tot = sum(O[i]); let x = m.l;
-    o += `<text class="lbl" x="${m.l - 8}" y="${y + 20}" text-anchor="end">${esc(String(a).slice(0, 8))}</text>`;
+    o += `<text class="lbl" x="${m.l - 8}" y="${y + 20}" text-anchor="end">${esc(a)}</text>`;
     O[i].forEach((c, j) => {
       const w = tot ? (W - m.l - m.r) * c / tot : 0;
       o += `<rect x="${x.toFixed(1)}" y="${y + 5}" width="${Math.max(0, w - 1.2).toFixed(1)}" height="${rowH - 10}" fill="${col(j)}" fill-opacity=".85" rx="2"/>`;
-      if (w > 34) o += `<text x="${(x + w / 2).toFixed(1)}" y="${y + 20}" text-anchor="middle" style="fill:#041016;font-weight:700;font-size:11px">${fx(100 * c / tot, 0)}%</text>`;
+      if (w > 34) o += `<text x="${(x + w / 2).toFixed(1)}" y="${y + 20}" text-anchor="middle" class="bar-percent" fill="#ffffff" font-weight="600" font-size="11">${fx(100 * c / tot, 0)}%</text>`;
       x += w;
     });
   });
@@ -206,17 +245,18 @@ function svgForest(items, xlabel) {
   o += `<line x1="${xs(1)}" x2="${xs(1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
   items.forEach((it, i) => {
     const y = m.t + i * rowH + rowH / 2, sig = it.lo > 1 || it.hi < 1, c = sig ? "var(--c1)" : "var(--muted)";
-    o += `<text class="lbl" x="${m.l - 8}" y="${y + 4}" text-anchor="end">${esc(it.name.slice(0, 14))}</text>`;
+    o += `<text class="lbl" x="${m.l - 8}" y="${y + 4}" text-anchor="end">${esc(it.name)}</text>`;
     o += `<line x1="${xs(Math.max(it.lo, Math.exp(lo))).toFixed(1)}" x2="${xs(Math.min(it.hi, Math.exp(hi))).toFixed(1)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2.2"/>`;
     o += `<circle cx="${xs(Math.max(Math.exp(lo), Math.min(Math.exp(hi), it.est))).toFixed(1)}" cy="${y}" r="5.2" fill="${c}"><title>${esc(it.name)}：OR = ${fx(it.est)} [${fx(it.lo)}, ${fx(it.hi)}]</title></circle>`;
   });
   return o + `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${xlabel}</text></svg>`;
 }
 
-function svgMeans(labels, est, lo, hi, raw, yname) {
-  const W = 560, H = 275, m = { l: 50, r: 16, t: 32, b: 42 };
+function svgMeans(labels, est, lo, hi, raw, yname, groupName = "組別") {
+  const W = 560, H = 295, m = { l: 66, r: 20, t: 38, b: 53 };
   const ys = lin(Math.min(...lo, ...raw), Math.max(...hi, ...raw), H - m.b, m.t), bw = (W - m.l - m.r) / labels.length;
-  let o = svgOpen(W, H, `${yname} 調整後平均數`) + yAxis(ys, m, W);
+  let o = svgOpen(W, H, `${yname} 調整後平均數`) + yAxis(ys, m, W) + verticalTitle(yname, (m.t + H - m.b) / 2);
+  o += categoryAxis(m,W,H,groupName);
   o += `<circle cx="${m.l + 6}" cy="13" r="5" fill="var(--c1)"/><text class="lbl" x="${m.l + 16}" y="17">調整後平均數與 95% CI</text><circle cx="${m.l + 196}" cy="13" r="4.5" fill="none" stroke="var(--c2)" stroke-width="1.8"/><text class="lbl" x="${m.l + 206}" y="17">原始平均數</text>`;
   labels.forEach((l, i) => {
     const cx = m.l + bw * (i + 0.5);
@@ -230,27 +270,24 @@ function svgMeans(labels, est, lo, hi, raw, yname) {
   return o + "</svg>";
 }
 
-function svgLines(tl, series, yname) {
-  const W = 560, H = 295, m = { l: 50, r: 16, t: series.length > 1 ? 36 : 16, b: 42 };
+function svgLines(tl, series, yname, xname = "測量時點") {
+  const keys = legend(series.length > 1 ? series.map(s => s.name) : [], 65, "line");
+  const W = 560, H = 307 + keys.top, m = { l: 65, r: 20, t: keys.top, b: 53 };
   const all = series.flatMap(s => [...s.lo, ...s.hi]).filter(isFinite);
   const ys = lin(Math.min(...all), Math.max(...all), H - m.b, m.t), bw = (W - m.l - m.r) / tl.length;
-  const off = i => (i - (series.length - 1) / 2) * 9;
-  let o = svgOpen(W, H, `${yname} 隨時間變化`) + yAxis(ys, m, W), lx = m.l;
-  if (series.length > 1) {
-    series.forEach((s, i) => {
-      o += `<rect x="${lx}" y="9" width="11" height="11" fill="${col(i)}" rx="2.5"/><text class="lbl" x="${lx + 15}" y="19">${esc(String(s.name).slice(0, 8))}</text>`;
-      lx += 34 + Math.min(8, String(s.name).length) * 13;
-    });
-  }
+  const off = i => (i - (series.length - 1) / 2) * Math.min(11, bw * 0.62 / series.length);
+  let o = svgOpen(W, H, `${yname} 隨時間變化`) + yAxis(ys, m, W) + keys.html + verticalTitle(yname,(m.t + H - m.b) / 2);
   series.forEach((s, i) => {
     const c = col(i), pts = s.m.map((v, t) => [m.l + bw * (t + 0.5) + off(i), ys(v)]);
-    o += `<path d="${pts.map((p, t) => (t ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")}" fill="none" stroke="${c}" stroke-width="2.4"/>`;
+    o += `<path d="${pts.map((p, t) => (t ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")}" fill="none" stroke="${c}" stroke-width="2.4"${dashAttr(i)}/>`;
     s.m.forEach((v, t) => {
       const x = pts[t][0].toFixed(1);
       o += `<line x1="${x}" x2="${x}" y1="${ys(s.hi[t]).toFixed(1)}" y2="${ys(s.lo[t]).toFixed(1)}" stroke="${c}" stroke-width="1.5"/>`;
-      o += `<circle cx="${x}" cy="${ys(v).toFixed(1)}" r="4.8" fill="${c}"><title>${esc(s.name)}・${esc(tl[t])}：${fx(v)} [${fx(s.lo[t])}, ${fx(s.hi[t])}]</title></circle>`;
+      for (const bound of [s.hi[t],s.lo[t]]) o += `<line x1="${+x-3.5}" x2="${+x+3.5}" y1="${ys(bound)}" y2="${ys(bound)}" stroke="${c}" stroke-width="1.5"/>`;
+      o += marker(x, ys(v).toFixed(1), i, `${s.name} · ${tl[t]}：${fx(v)} [${fx(s.lo[t])}, ${fx(s.hi[t])}]`);
     });
   });
+  o += categoryAxis(m,W,H,xname);
   tl.forEach((l, t) => { o += `<text class="lbl" x="${m.l + bw * (t + 0.5)}" y="${H - m.b + 19}" text-anchor="middle">${esc(l)}</text>`; });
   return o + "</svg>";
 }
@@ -265,27 +302,22 @@ function svgItemR(labels, vals, ref = 0.3, label = "校正後項目總分相關"
   labels.forEach((l, i) => {
     const y = m.t + i * rowH, v = vals[i], x0 = xs(Math.min(0, v)), w = Math.abs(xs(v) - xs(0));
     const c = v < 0 ? "var(--bad)" : v < ref ? "var(--warn)" : "var(--c1)";
-    o += `<text class="lbl" x="${m.l - 8}" y="${y + 18}" text-anchor="end">${esc(String(l).slice(0, 9))}</text>`;
-    o += `<rect x="${x0.toFixed(1)}" y="${y + 6}" width="${Math.max(1, w).toFixed(1)}" height="${rowH - 12}" fill="${c}" rx="3"/>`;
+    o += `<text class="lbl" x="${m.l - 8}" y="${y + 18}" text-anchor="end">${esc(l)}</text>`;
+    o += `<rect x="${x0.toFixed(1)}" y="${y + 6}" width="${Math.max(0, w).toFixed(1)}" height="${rowH - 12}" fill="${c}" rx="3"/>`;
     o += `<text class="tk" x="${(v < 0 ? x0 - 5 : xs(v) + 6).toFixed(1)}" y="${y + 18}" text-anchor="${v < 0 ? "end" : "start"}">${fr(v)}</text>`;
   });
   return o + "</svg>";
 }
 
-function svgKM(curves, tname) {
-  const W = 560, H = 300, m = { l: 50, r: 18, t: curves.length > 1 ? 36 : 16, b: 44 };
+function svgKM(curves, tname, p = null) {
+  const keys = legend(curves.length > 1 ? curves.map(c => c.name) : [], 98, "km");
+  const W = 560, H = 297 + keys.top, m = { l: 98, r: 24, t: keys.top, b: 53 };
   const maxT = Math.max(...curves.flatMap(c => c.pts.map(p => p.t)), 1);
   const xs = lin(0, maxT, m.l, W - m.r, 5);
   const ys = lin(0, 1, H - m.b, m.t, 5);
-  let o = svgOpen(W, H, `Kaplan-Meier 存活曲線`) + yAxis(ys, m, W) + xAxis(xs, m, H);
+  let o = svgOpen(W, H + 33 + curves.length * 21, "Kaplan–Meier 存活曲線") + yAxis(ys, m, W) + xAxis(xs, m, H);
   o += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(0.5).toFixed(1)}" y2="${ys(0.5).toFixed(1)}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-opacity=".55"/>`;
-  let lx = m.l;
-  if (curves.length > 1) {
-    curves.forEach((c, i) => {
-      o += `<rect x="${lx}" y="9" width="11" height="11" fill="${col(i)}" rx="2.5"/><text class="lbl" x="${lx + 15}" y="19">${esc(String(c.name).slice(0, 8))}</text>`;
-      lx += 34 + Math.min(8, String(c.name).length) * 13;
-    });
-  }
+  o += keys.html;
   curves.forEach((c, i) => {
     const color = col(i);
     let d = "";
@@ -294,19 +326,27 @@ function svgKM(curves, tname) {
       if (idx === 0) d += `M${px} ${py}`;
       else d += `H${px}V${py}`;
     });
-    o += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.4"/>`;
+    o += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.4"${dashAttr(i)}/>`;
     c.cens.forEach(p => {
       const px = xs(p.t), py = ys(p.s);
       o += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${(py - 4).toFixed(1)}" y2="${(py + 4).toFixed(1)}" stroke="${color}" stroke-width="1.5"><title>${esc(c.name)} 設限時間 ${fx(p.t)}，存活率 ${fx(100 * p.s, 1)}%</title></line>`;
     });
   });
-  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(tname)}（短豎線為右設限個案）</text>`;
-  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">存活機率 S(t)</text></svg>`;
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${esc(tname)}</text>`;
+  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">存活機率 S(t)</text>`;
+  o += `<line x1="8" x2="${W-8}" y1="${H+1}" y2="${H+1}" class="axis"/><text class="lbl" x="8" y="${H+20}">Number at risk</text>`;
+  if (Number.isFinite(p)) o += `<text class="tk" x="${W-9}" y="${H+20}" text-anchor="end">Log-rank P ${p < .001 ? "&lt; 0.001" : "= " + p.toFixed(3)}</text>`;
+  curves.forEach((c,i) => {
+    const row = H + 41 + 21*i;
+    o += `<text class="lbl" x="${m.l - 21}" y="${row}" text-anchor="end">${esc(c.name)}</text>`;
+    for (const t of xs.ticks) o += `<text class="tk" x="${xs(t)}" y="${row}" text-anchor="middle">${c.items.filter(d => d.t >= t).length}</text>`;
+  });
+  o += "</svg>";
   return o;
 }
 
 function svgROC(pts, auc, best, scoreName) {
-  const W = 440, H = 320, m = { l: 52, r: 22, t: 18, b: 46 };
+  const W = 440, H = 416, m = { l: 64, r: 24, t: 16, b: 48 };
   const xs = lin(0, 1, m.l, W - m.r, 5);
   const ys = lin(0, 1, H - m.b, m.t, 5);
   let o = svgOpen(W, H, `${scoreName} ROC 曲線`) + yAxis(ys, m, W) + xAxis(xs, m, H);
@@ -319,18 +359,18 @@ function svgROC(pts, auc, best, scoreName) {
   if (best) {
     const bx = xs(best.fpr), by = ys(best.tpr);
     o += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="6" fill="var(--c3)" stroke="var(--surface)" stroke-width="1.6"><title>Youden 最佳切點 = ${fx(best.cut)}（敏感度 ${fx(100 * best.tpr, 1)}%，特異度 ${fx(100 * (1 - best.fpr), 1)}%）</title></circle>`;
-    o += `<text class="lbl" x="${Math.min(W - m.r - 95, bx + 10).toFixed(1)}" y="${Math.max(m.t + 16, by + 4).toFixed(1)}" style="fill:var(--c3)">切點 ${fx(best.cut)}</text>`;
+    o += `<text class="tk" x="${Math.min(W - m.r - 95, bx + 10).toFixed(1)}" y="${Math.max(m.t + 16, by + 4).toFixed(1)}" style="fill:var(--c3)">切點 ${fx(best.cut)}</text>`;
   }
-  o += `<text class="lbl" x="${W - m.r - 8}" y="${H - m.b - 12}" text-anchor="end" style="font-weight:700">AUC = ${fr(auc)}</text>`;
-  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">1 − 特異度（偽陽性率 FPR）</text>`;
-  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">敏感度（真陽性率 TPR）</text></svg>`;
+  o += `<text class="tk" x="${W - m.r - 8}" y="${H - m.b - 12}" text-anchor="end" style="font-weight:700">AUC = ${fr(auc)}</text>`;
+  o += `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">1 − 特異度（FPR）</text>`;
+  o += `<text class="ttl" transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">敏感度（TPR）</text></svg>`;
   return o;
 }
 
-const fig = (svg, cap) => `<figure style="margin:0">${svg}<div class="fig-foot">${cap ? `<figcaption class="figcap">${cap}</figcaption>` : "<span></span>"}<span class="row"><button class="btn quiet sm" type="button" data-figdl="png" style="color:var(--accent)">PNG</button><button class="btn quiet sm" type="button" data-figdl="svg" style="color:var(--accent)">SVG</button><button class="btn quiet sm" type="button" data-figdl="jpg" style="color:var(--muted)">JPG</button><button class="btn quiet sm" type="button" data-figdl="webp" style="color:var(--muted)">WebP</button></span></div></figure>`;
+const fig = (svg, cap) => `<figure style="margin:0">${svg}<div class="fig-foot">${cap ? `<figcaption class="figcap">${cap}</figcaption>` : "<span></span>"}<span class="row"><button class="btn ghost sm journal-open" type="button" data-figdl="paper">論文圖匯出</button><button class="btn quiet sm" type="button" data-figdl="png" style="color:var(--accent)">PNG</button><button class="btn quiet sm" type="button" data-figdl="svg" style="color:var(--accent)">SVG</button><button class="btn quiet sm" type="button" data-figdl="jpg" style="color:var(--muted)">JPG</button><button class="btn quiet sm" type="button" data-figdl="webp" style="color:var(--muted)">WebP</button></span></div></figure>`;
 
 /* ==========================================================================
-   19 Chart Style Presets (incl. BioNova Starry + Seaborn darkgrid/whitegrid)
+   20 Chart Style Presets (incl. BioNova Starry + Seaborn darkgrid/whitegrid)
    ========================================================================== */
 const FONTS = {
   mono: { num: "'IBM Plex Mono',Menlo,Consolas,monospace", lbl: "'Plus Jakarta Sans','Noto Sans TC','PingFang TC',sans-serif", name: "預設（等寬數字）" },
@@ -341,7 +381,8 @@ const FONTS = {
 const W_ = "#FFFFFF", K_ = "#000000";
 
 const PRESETS = [
-  { id: "bionova", group: "BioNova 星圖", name: "BioNova 科技星空預設", desc: "深空冰青與星雲紫配色；下載時自動轉為高對比出版白底。", follow: true, bg: W_, panel: "none", pstroke: "none", grid: "#DCE4F0", dash: "none", axis: "#475569", yaxis: "none", text: "#0F172A", sub: "#475569", font: "mono", pal: ["#0284C7", "#7C3AED", "#0D9488", "#D97706", "#E11D48", "#64748B"] },
+  { id:"paper", group:"期刊與出版", name:"論文圖 · 高對比白底", desc:"以白底、深色標籤與不同線型呈現組別。每張圖下方可調整投稿尺寸及文字。", bg:W_, panel:"none", pstroke:"none", grid:"none", axis:"#222222", yaxis:"#222222", dash:"none", text:"#16191E", sub:"#25292F", font:"sans", pal:["#0069A6","#BA4B00","#00795F","#8C4488","#735B00","#303943"] },
+  { id: "bionova", group: "BioNova 星圖", name: "BioNova 科技星空", desc: "深空冰青與星雲紫配色；下載時自動轉為高對比出版白底。", follow: true, bg: W_, panel: "none", pstroke: "none", grid: "#DCE4F0", dash: "none", axis: "#475569", yaxis: "none", text: "#0F172A", sub: "#475569", font: "mono", pal: ["#0284C7", "#7C3AED", "#0D9488", "#D97706", "#E11D48", "#64748B"] },
   { id: "bionova-dark", group: "BioNova 星圖", name: "BioNova 深空簡報", desc: "深空夜藍底色配科技青與星雲紫，適合深色簡報與海報。", bg: "#060B18", panel: "#0C1428", pstroke: "#1D2C4F", grid: "#192644", dash: "none", axis: "#64748B", yaxis: "none", text: "#F1F5F9", sub: "#94A3B8", font: "mono", pal: ["#38BDF8", "#A78BFA", "#2DD4BF", "#FBBF24", "#FB7185", "#94A3B8"] },
   { id: "seaborn", group: "Python Seaborn / 統計軟體", name: "Python seaborn (darkgrid)", desc: "seaborn 經典 darkgrid：淺藍灰繪圖區、白色格線、deep 色盤。", bg: W_, panel: "#EAEAF2", pstroke: "none", grid: W_, gridW: 1.25, dash: "none", axis: "none", yaxis: "none", text: "#262626", sub: "#262626", font: "sans", pal: ["#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B3", "#937860"] },
   { id: "seaborn-white", group: "Python Seaborn / 統計軟體", name: "Python seaborn (whitegrid)", desc: "seaborn whitegrid：純白投稿背景、柔和淺灰格線、muted 科學色盤。", bg: W_, panel: W_, pstroke: "#CCCCCC", grid: "#E5E5E5", gridW: 1, dash: "none", axis: "#262626", yaxis: "#262626", text: "#262626", sub: "#444444", font: "sans", pal: ["#4878D0", "#EE854A", "#6ACC64", "#D65F5F", "#956CB4", "#8C613C"] },
@@ -362,7 +403,7 @@ const PRESETS = [
   { id: "pastel", group: "簡報", name: "柔和簡報", desc: "低飽和暖米底色、溫潤乾淨。", bg: "#FBFAF7", panel: "none", pstroke: "none", grid: "#ECE8E1", dash: "none", axis: "#B8B1A6", yaxis: "none", text: "#3D3A36", sub: "#7A746B", font: "sans", pal: ["#7FA7D9", "#E8A27C", "#8CC5A2", "#C3A4D8", "#E59AB5", "#D9C27A"] }
 ];
 
-const CHART = { style: "bionova", fontOv: "preset", size: 1, bg: "white", scale: 3, custom: [] };
+const CHART = { style: "paper", fontOv: "preset", size: 1, bg: "white", scale: 3, custom: [] };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const colOk = v => HEX.test(v) || v === "none";
 
@@ -393,7 +434,8 @@ try {
   if (saved && typeof saved === "object") {
     ["style", "bg", "fontOv"].forEach(k => { if (typeof saved[k] === "string") CHART[k] = saved[k]; });
     if (+saved.size) CHART.size = +saved.size;
-    if (+saved.scale) CHART.scale = +saved.scale;
+    if ([2,3,4].includes(+saved.scale)) CHART.scale = +saved.scale;
+    if (saved.paper && typeof saved.paper === "object") CHART.paper = saved.paper;
     if (Array.isArray(saved.custom)) CHART.custom = saved.custom.map(cleanStyle).filter(Boolean).slice(0, 30);
   }
 } catch (e) {}
@@ -487,6 +529,7 @@ function readEditor(id) {
 }
 
 function exportSVG(svgEl) {
+  if (svgEl.classList.contains("journal-rendered")) return Publication.serialize(svgEl);
   const st = curStyle(), f = effectiveFont(st), s = CHART.size;
   const v = {
     ink: st.text, muted: st.sub, line: st.grid === "none" ? "#E5E5E5" : st.grid, surface: st.bg,

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&family=Oxanium:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=review-2">
+  <link rel="stylesheet" href="styles.css?v=journal-1">
 </head>
 <body>
   <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
@@ -271,7 +271,7 @@
               <div id="m-autofix" hidden></div>
 
               <details class="fold" id="chart-set">
-                <summary>進階圖表設定 · 配色、字型與匯出格式</summary>
+                <summary>進階圖表設定 · 配色、字型與快速下載</summary>
                 <div class="fold-body">
                   <div class="chart-studio-grid">
                     <div class="stack">
@@ -304,11 +304,11 @@
                             <option value="none">透明背景</option>
                           </select>
                         </label>
-                        <label class="f" for="cs-scale">解析度
+                        <label class="f" for="cs-scale">快速下載倍率
                           <select id="cs-scale">
                             <option value="2">2× 簡報</option>
-                            <option value="3">3× 300 dpi</option>
-                            <option value="4">4× 600 dpi</option>
+                            <option value="3">3× 高畫質</option>
+                            <option value="4">4× 高畫質</option>
                           </select>
                         </label>
                       </div>
@@ -326,7 +326,7 @@
               </details>
             </div>
 
-            <div class="workspace-section-head results-heading"><div><h2>分析結果 <span id="results-total" class="count-chip">0</span></h2><p>每一次分析，都讓研究更進一步。</p></div>                <details class="exp-menu">
+            <div class="workspace-section-head results-heading"><div><h2>分析結果 <span id="results-total" class="count-chip">0</span></h2><p>點圖下方「論文圖匯出」設定欄寬、單位和解析度。</p></div>                <details class="exp-menu">
                   <summary class="btn ghost sm">匯出報告</summary>
                   <div class="exp-drop">
                     <button type="button" id="dl-word">Word 文件 (.doc)</button>
@@ -645,10 +645,45 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- BioNova Modular Scripts -->
   <script src="starfield.js?v=starlight-2"></script>
-  <script src="stat-engine.js?v=review-2"></script>
-  <script src="charts.js"></script>
-  <script src="missing-data.js?v=review-2"></script>
-  <script src="workspace.js?v=review-2"></script>
-  <script src="app.js?v=review-2"></script>
+  <script src="stat-engine.js?v=journal-1"></script>
+  <dialog id="paper-dialog" aria-labelledby="paper-title">
+    <div class="paper-head">
+      <div><div class="view-kicker">FIGURE STUDIO</div><h2 id="paper-title">論文圖匯出</h2></div>
+      <button type="button" class="btn quiet sm" id="paper-close">關閉 ×</button>
+    </div>
+    <div class="paper-grid">
+      <div class="paper-proof">
+        <div class="paper-meta"><strong id="paper-name"></strong><span>白底校樣</span></div>
+        <div id="paper-preview"></div>
+        <p id="paper-summary" aria-live="polite"></p>
+        <p id="paper-warning" class="paper-warn" role="status" hidden></p>
+        <div class="row paper-download">
+          <button type="button" class="btn" data-paper-file="svg">SVG 向量圖</button>
+          <button type="button" class="btn ghost" data-paper-file="tiff">TIFF 無損</button>
+          <button type="button" class="btn ghost" data-paper-file="png">PNG</button>
+        </div>
+        <p class="hint">SVG 保留可編輯文字，開啟時需有對應字型。TIFF 與 PNG 依上方尺寸輸出，圖說請另附於文稿。</p>
+        <p class="hint" id="paper-feedback" role="status"></p>
+      </div>
+      <div class="paper-controls">
+        <label class="f">版面<select id="paper-preset"><option value="89">單欄 · 89 mm</option><option value="183">雙欄 · 183 mm</option><option value="custom">自訂寬度</option></select></label>
+        <div class="paper-pair">
+          <label class="f">圖寬（mm）<input type="number" id="paper-width" min="70" max="220" step="0.1" required></label>
+          <label class="f">點陣解析度<select id="paper-dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option></select></label>
+          <label class="f">字體<select id="paper-font"><option value="sans">Arial</option><option value="serif">Times</option></select></label>
+          <label class="f">字級（pt）<select id="paper-size"><option>5</option><option>5.5</option><option>6</option><option>6.5</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+        </div>
+        <label class="f">配色<select id="paper-palette"><option value="color">高對比彩色</option><option value="gray">黑白灰階</option></select></label>
+        <details><summary>座標軸、單位與圖例</summary><div id="paper-labels"></div></details>
+        <div class="row"><button class="btn sm" id="paper-apply" type="button">套用到此圖</button><button type="button" class="btn quiet sm" id="paper-reset">重設</button></div>
+        <p class="hint">字級以 pt 計。中文會使用系統可用字型。請依投稿期刊規定調整圖寬、字級與檔案格式。</p>
+      </div>
+    </div>
+  </dialog>
+  <script src="charts.js?v=journal-1"></script>
+  <script src="publication.js?v=journal-1"></script>
+  <script src="missing-data.js?v=journal-1"></script>
+  <script src="workspace.js?v=journal-1"></script>
+  <script src="app.js?v=journal-1"></script>
 </body>
 </html>

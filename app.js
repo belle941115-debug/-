@@ -907,6 +907,7 @@ function renderResults() {
   box.innerHTML = S.results.length ? S.results.map(renderResult).join("") :
     S.vars.length ? `<div class="panel stack empty-state"><h2>準備好執行分析了</h2><p class="muted">在上方選擇統計方法與變數後點擊「執行分析」，或到方法顧問取得建議。</p></div>`
       : `<div class="panel stack empty-state"><h2>請先載入資料</h2><p class="muted">上傳 CSV / Excel 或先使用內建的生統臨床範例。</p><div class="row"><a class="btn" href="#data">前往資料匯入</a><button class="btn ghost load-sample-bio" type="button">載入生統臨床範例</button></div></div>`;
+  for (const result of S.results) Publication.restore(result, document.getElementById("res-" + result.id));
 }
 
 /* ---- AI Explain & Recommend ---- */
@@ -1426,8 +1427,10 @@ document.addEventListener("click", async e => {
     const figEl = b.closest("figure"), svg = figEl && figEl.querySelector("svg.chart"); if (!svg) return;
     const art = b.closest("article.result"), r = art && S.results.find(x => "res-" + x.id === art.id);
     const idx = art ? [...art.querySelectorAll("figure")].indexOf(figEl) + 1 : 1;
-    const base = ((r ? r.title : "BioNova_檢定力曲線").replace(/[\\/:*?"<>|]/g, "_").slice(0, 42)) + `_圖${idx}`;
-    const str = exportSVG(svg), fmt = b.dataset.figdl;
+    const base = ((r ? r.title : svg.getAttribute("aria-label") || "BioNova_分析圖").replace(/[\\/:*?"<>|]/g, "_").slice(0, 42)) + `_圖${idx}`;
+    const fmt = b.dataset.figdl;
+    if (fmt === "paper") { Publication.open(svg,r,idx-1,base); return; }
+    const str = exportSVG(svg);
     if (fmt === "svg") { saveFile(base + ".svg", str, "image/svg+xml;charset=utf-8"); return; }
     const vb = svg.viewBox.baseVal;
     const mimeMap = { png: ["image/png", false], jpg: ["image/jpeg", true], webp: ["image/webp", false] };

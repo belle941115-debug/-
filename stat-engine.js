@@ -831,7 +831,7 @@ const RUN = {
       title: `共變數分析：${y} × ${g}（控制 ${covs.join("、")}）`, vars: [y, g, ...covs],
       headline: `控制${covs.map(esc).join("、")}後，各${esc(g)}的${esc(y)}${sig ? "有顯著差異" : "未達顯著差異"}（偏 η² = ${fr(peta)}）。`,
       n, checks, tables: [at, ft2, pt],
-      charts: [fig(svgMeans(lv, adj.map(a => a.m), adj.map(a => a.lo), adj.map(a => a.hi), adj.map(a => a.raw), y), "實心點為調整後平均數與 95% CI；空心點為未調整原始平均數。")],
+      charts: [fig(svgMeans(lv, adj.map(a => a.m), adj.map(a => a.lo), adj.map(a => a.hi), adj.map(a => a.raw), y, g), "實心點為調整後平均數與 95% CI；空心點為未調整原始平均數。")],
       apa, teach: "ancova",
       code: {
         R: `d[[${pq(g)}]] <- factor(d[[${pq(g)}]])\noptions(contrasts = c("contr.sum", "contr.poly"))\nm <- lm(${rq(y)} ~ ${covs.map(rq).join(" + ")} + ${rq(g)}, data = d)\ncar::Anova(m, type = 3)\nemmeans::emmeans(m, pairwise ~ ${rq(g)}, adjust = "holm")`,
@@ -916,7 +916,7 @@ const RUN = {
     }
     return {
       title: `獨立樣本 t 檢定：${y} × ${g}`, vars: [y, g], headline, n: rows.length, checks, tables: [desc, tests],
-      charts: [fig(svgGroups([a, b], lv, y), "箱形圖顯示中位數與 IQR；菱形與線段為平均數與 95% CI；紅點為極端值。")],
+      charts: [fig(svgGroups([a, b], lv, y, g), "箱形圖顯示中位數與 IQR；菱形與線段為平均數與 95% CI；較大的實心點為極端值。")],
       apa, teach: "ttest", plan: planLine(nT(es.g, false), `g = ${fx(es.g)}`, "每組"),
       code: {
         R: `t.test(${rq(y)} ~ ${rq(g)}, data = d, var.equal = FALSE)\nwilcox.test(${rq(y)} ~ ${rq(g)}, data = d, exact = FALSE, correct = TRUE)\ncar::leveneTest(${rq(y)} ~ factor(${rq(g)}), data = d, center = median)\neffectsize::hedges_g(${rq(y)} ~ ${rq(g)}, data = d)`,
@@ -996,7 +996,7 @@ const RUN = {
       title: `單因子變異數分析：${y} × ${g}`, vars: [y, g],
       headline: sig ? `各${esc(g)}的${esc(y)}有顯著差異（平均：${means}）${sigPairs.length ? "；" + sigPairs.join("；").replace(/（<i>p<\/i>[^）]*）/g, "") : ""}。` : `各${esc(g)}的${esc(y)}沒有顯著差異（平均：${means}）。`,
       n: rows.length, checks, tables: [desc, tests, ph],
-      charts: [fig(svgGroups(G, lv, y), "箱形圖顯示中位數與 IQR；菱形與線段為平均數與 95% CI；紅點為極端值。")],
+      charts: [fig(svgGroups(G, lv, y, g), "箱形圖顯示中位數與 IQR；菱形與線段為平均數與 95% CI；較大的實心點為極端值。")],
       apa, teach: "anova",
       code: {
         R: `d[[${pq(g)}]] <- factor(d[[${pq(g)}]])\nm <- aov(${rq(y)} ~ ${rq(g)}, data = d); summary(m)\noneway.test(${rq(y)} ~ ${rq(g)}, data = d, var.equal = FALSE)\npairwise.t.test(d[[${pq(y)}]], d[[${pq(g)}]], p.adjust.method = "holm", pool.sd = FALSE)\nkruskal.test(${rq(y)} ~ ${rq(g)}, data = d)`,
@@ -1267,7 +1267,7 @@ const RUN = {
       vars: [time, event, ...(g ? [g] : [])],
       headline: g && lrStat != null ? `不同${esc(g)}的存活曲線${sig ? "達顯著差異" : "未達顯著差異"}（Log-Rank χ² = ${fx(lrStat)}, ${pEq(lrP)}）。` : `總樣本 ${rows.length} 人（${totEv} 事件），期末存活率 ${fx(100 * curves[0].endS, 1)}%。`,
       n: rows.length, checks, tables,
-      charts: [fig(svgKM(curves, time), "階梯曲線為 Kaplan-Meier 估計存活率；短豎線（+）標示右設限個案；水平虛線為 50% 中位存活線。")],
+      charts: [fig(svgKM(curves, time, lrP), "階梯曲線為 Kaplan-Meier 估計存活率；短豎線標示右設限。下表為各時間點發生事件或設限前的風險人數。")],
       apa, teach: "km",
       code: {
         R: `library(survival)\nfit <- survfit(Surv(${rq(time)}, ${rq(event)}) ~ ${g ? rq(g) : "1"}, data = d)\nprint(fit)\n${g ? `survdiff(Surv(${rq(time)}, ${rq(event)}) ~ ${rq(g)}, data = d)\n` : ""}survminer::ggsurvplot(fit, data = d, pval = ${g ? "TRUE" : "FALSE"}, risk.table = TRUE)`,
@@ -1341,7 +1341,7 @@ const RUN = {
       vars: [score, y],
       headline: `${esc(score)}對「${esc(ev)}」的 AUC = ${fr(auc)}（${grade}）；Youden 最佳切點為 ${dirLower ? "≤" : "≥"} ${fx(best.cut)}（敏感度 ${fx(100 * best.tpr, 1)}%、特異度 ${fx(100 * best.spec, 1)}%）。`,
       n: rows.length, checks, tables: [sumT],
-      charts: [fig(svgROC(pts, auc, best, score), "金色圓點標示 Youden 指數最大化之最佳臨床切點；斜虛線為隨機猜測線（AUC = .50）。")],
+      charts: [fig(svgROC(pts, auc, best, score), "標記點為此樣本中 Youden 指數最大的切點；斜虛線為隨機猜測線（AUC = .50）。")],
       apa, teach: "roc",
       code: {
         R: `library(pROC)\nroc_obj <- roc(d[[${pq(y)}]] == ${pq(ev)}, d[[${pq(score)}]], ci = TRUE)\nprint(roc_obj)\ncoords(roc_obj, "best", best.method = "youden", ret = c("threshold", "sensitivity", "specificity"))\nplot(roc_obj, print.auc = TRUE)`,
@@ -1423,7 +1423,7 @@ const RUN = {
       vars: [y, a, b],
       headline: tI.p < 0.05 ? `${esc(a)}與${esc(b)}對${esc(y)}存在顯著交互作用（偏 η² = ${fr(tI.pe)}），代表組間差異會隨另一因子改變。` : `交互作用不顯著；${tA.p < 0.05 ? `${esc(a)}主效果顯著` : `${esc(a)}主效果不顯著`}，${tB.p < 0.05 ? `${esc(b)}主效果顯著` : `${esc(b)}主效果不顯著`}。`,
       n, checks, tables: [desc, anovaT],
-      charts: [fig(svgLines(lb, series, y), "交互作用折線圖（平均數與 95% CI）；線段若明顯交叉或不平行，代表存在交互作用。")],
+      charts: [fig(svgLines(lb, series, y, b), "交互作用折線圖（平均數與 95% CI）；是否有交互作用請參照統計檢定。")],
       apa, teach: "twoway",
       code: {
         R: `options(contrasts = c("contr.sum", "contr.poly"))\nm <- lm(${rq(y)} ~ factor(${rq(a)}) * factor(${rq(b)}), data = d)\ncar::Anova(m, type = 3)`,
@@ -1523,7 +1523,7 @@ const RUN = {
       vars: [y],
       headline: `${esc(y)}平均數（${fx(m)}）${sig ? `顯著${diff > 0 ? "高於" : "低於"}` : "未顯著偏離"}基準值 ${fx(mu0)}（${pEq(nonpar ? wx.p : pv)}）。`,
       n, checks, tables: [desc, tests],
-      charts: [fig(svgHist(a, y, { ref: mu0 }), `金色虛線為檢驗基準值 μ₀ = ${fx(mu0)}。`)],
+      charts: [fig(svgHist(a, y, { ref: mu0 }), `虛線為檢驗基準值 μ₀ = ${fx(mu0)}。`)],
       apa, teach: "onesamp", plan: planLine(nT(d, true), `d = ${fx(d)}`, "共"),
       code: {
         R: `t.test(d[[${pq(y)}]], mu = ${mu0})\nwilcox.test(d[[${pq(y)}]], mu = ${mu0}, exact = FALSE)`,
