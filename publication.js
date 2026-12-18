@@ -75,7 +75,7 @@ const PaperFiles = (() => {
     strips.forEach((b,i)=>{u32(offsets+4*i,offset);u32(sizes+4*i,b.length);offset+=b.length;});
     return new Blob([head,...strips],{type:"image/tiff"});
   }
-  return { pixels, png, tiff };
+  return { pixels, png, tiff, crc };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = PaperFiles;
 
@@ -280,7 +280,7 @@ const Publication = (() => {
     session={svg,original,result,index,base,stale:result?.dataStamp && result.dataStamp!==dataStamp()};
     $("#paper-name").textContent=original.getAttribute("aria-label") || "統計分析圖";
     $("#paper-dialog").showModal();
-    const saved=result?.paper?.[index] || CHART.paper || defaults;
+    const saved=result?.paper?.[index] || (svg.closest("#explore-chart") && explorerPaper()) || CHART.paper || defaults;
     reset(options(saved));
     $("#paper-dialog").scrollTop=0;
   }
@@ -300,14 +300,15 @@ const Publication = (() => {
       const o=options(values());
       if(!session.output) return;
       const {result,index,svg}=session;
+      const explorer=svg.closest("#explore-chart");
       apply(svg,o);
       CHART.paper={...o,labels:[]}; saveChart();
       if(result) {
         if(!Array.isArray(result.paper)) result.paper=[];
         result.paper[index]=o;
-      }
+      } else if(explorer) { setExplorerPaper(o); explorer.querySelector(".err")?.remove(); }
       markWorkspaceDirty();dialog.close();
-      toast(result?"已套用到分析圖與報告，請儲存專案以保留設定。":"已套用到目前圖表，切換變數時會重新繪圖。");
+      toast(result || explorer?"已套用到此圖，請儲存專案以保留設定。":"已套用到目前圖表。");
     };
     dialog.addEventListener("click",async e=>{
       const button=e.target.closest("[data-paper-file]");
@@ -325,6 +326,6 @@ const Publication = (() => {
     });
     dialog.addEventListener("close",()=>{$("#paper-feedback").textContent=""; $("#paper-preview").replaceChildren();session=null;});
   }
-  return {open,restore,serialize,init,options};
+  return {open,restore,serialize,init,options,apply,raster};
 })();
 if (typeof document!=="undefined") document.addEventListener("DOMContentLoaded",Publication.init);

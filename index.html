@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&family=Oxanium:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=journal-1">
+  <link rel="stylesheet" href="styles.css?v=report-2">
 </head>
 <body>
   <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
@@ -326,10 +326,10 @@
               </details>
             </div>
 
-            <div class="workspace-section-head results-heading"><div><h2>分析結果 <span id="results-total" class="count-chip">0</span></h2><p>點圖下方「論文圖匯出」設定欄寬、單位和解析度。</p></div>                <details class="exp-menu">
+            <div class="workspace-section-head results-heading"><div><h2>分析結果 <span id="results-total" class="count-chip">0</span></h2><p>點圖下方「論文圖匯出」設定欄寬、單位和解析度。</p></div><div class="row"><button type="button" id="preview-report" class="btn sm">預覽報告</button><details class="exp-menu">
                   <summary class="btn ghost sm">匯出報告</summary>
                   <div class="exp-drop">
-                    <button type="button" id="dl-word">Word 文件 (.doc)</button>
+                    <button type="button" id="dl-word">Word 文件 (.docx)</button>
                     <button type="button" id="dl-xlsx">Excel 活頁簿 (.xlsx)</button>
                     <button type="button" id="dl-latex">LaTeX 三線表 (.tex)</button>
                     <button type="button" id="dl-md">Markdown 報告 (.md)</button>
@@ -337,8 +337,15 @@
                     <button type="button" id="dl-json">結構化資料 (.json)</button>
                     <button type="button" id="dl-pdf">列印／另存 PDF</button>
                   </div>
-                </details></div>
-          <details class="panel stack explorer-panel" open><summary>自選分析圖表 <span class="hint">依資料欄位切換圖表種類</span></summary><div class="stack"><div class="health-controls"><label class="f" for="explore-type">圖表種類<select id="explore-type"><option value="hist">直方圖</option><option value="box">箱形圖</option><option value="qq">Q–Q 圖</option><option value="scatter">散佈圖</option><option value="bar">類別次數長條圖</option></select></label><label class="f" for="explore-x">主要欄位 / X 軸<select id="explore-x"></select></label><label class="f" id="explore-y-wrap" for="explore-y" hidden>Y 軸<select id="explore-y"></select></label><label class="f" id="explore-group-wrap" for="explore-group" hidden>分組欄位<select id="explore-group"></select></label></div><div class="explore-chart" id="explore-chart"></div><p class="hint">圖表取自目前資料，可下載 PNG / SVG；HTML 與 Word 分析報告會附上目前選定圖表。</p></div></details>
+                </details></div></div>
+          <details class="panel stack explorer-panel" open><summary>自選分析圖表 <span class="hint">依資料欄位切換圖表種類</span></summary><div class="stack"><div class="health-controls"><label class="f" for="explore-type">圖表種類<select id="explore-type"><option value="hist">直方圖</option><option value="box">箱形圖</option><option value="qq">Q–Q 圖</option><option value="scatter">散佈圖</option><option value="bar">類別次數長條圖</option></select></label><label class="f" for="explore-x">主要欄位 / X 軸<select id="explore-x"></select></label><label class="f" id="explore-y-wrap" for="explore-y" hidden>Y 軸<select id="explore-y"></select></label><label class="f" id="explore-group-wrap" for="explore-group" hidden>分組欄位<select id="explore-group"></select></label></div><div class="explore-chart" id="explore-chart"></div><section class="report-picks" aria-label="報告圖表清單">
+              <div class="workspace-section-head"><h3>報告圖表 <span class="count-chip" id="figure-count">0</span></h3>
+                <button type="button" id="figure-pin" class="btn sm">＋ 加入報告</button>
+              </div>
+              <p id="figure-hint" class="hint"></p>
+              <label id="include-current-wrap"><input type="checkbox" id="include-current" checked> 清單空白時，報告附上目前的圖表</label>
+              <ol id="figure-list" aria-live="polite"></ol>
+            </section></div></details>
 
             <div id="results" aria-live="polite"></div>
           </div>
@@ -638,6 +645,19 @@
 
   <dialog class="workspace-dialog" id="workspace-save-dialog"><form id="workspace-save-form" class="stack"><h2>儲存分析專案</h2><p class="hint">包含目前資料、缺失設定、清理紀錄、分析結果、圖表設定與目前的報告草稿。</p><label class="f" for="workspace-name">專案名稱<input id="workspace-name" maxlength="100" required></label><label class="check"><input id="workspace-as-copy" type="checkbox">另存成新的專案</label><p class="err" id="workspace-save-error" hidden></p><div class="row"><button class="btn" type="submit" id="workspace-save-submit">儲存</button><button class="btn ghost" id="workspace-save-cancel" type="button">取消</button></div></form></dialog>
   <dialog class="workspace-dialog" id="workspace-open-dialog"><div class="stack"><h2>繼續之前的分析</h2><p id="workspace-open-text"></p><p class="hint">開啟會替換目前工作區。可先儲存目前工作，再開啟選定專案。</p><div class="row"><button class="btn" id="workspace-open-save" type="button">先儲存再開啟</button><button class="btn ghost" id="workspace-open-go" type="button">直接開啟專案</button><button class="btn quiet" id="workspace-open-cancel" type="button">取消</button></div></div></dialog>
+  <dialog class="health-report-dialog" id="report-preview" aria-labelledby="report-preview-title">
+    <div class="workspace-section-head">
+      <h2 id="report-preview-title">分析報告預覽</h2>
+      <div class="row">
+        <button type="button" class="btn ghost sm" data-report="html">HTML</button>
+        <button type="button" class="btn ghost sm" data-report="word">Word</button>
+        <button type="button" class="btn sm" data-report="pdf">列印／另存 PDF</button>
+        <button type="button" class="btn quiet sm" id="report-close">關閉</button>
+      </div>
+    </div>
+    <p id="report-status" role="status" class="hint"></p>
+    <iframe id="report-frame" title="完整分析報告" sandbox="allow-same-origin allow-modals"></iframe>
+  </dialog>
   <dialog class="health-report-dialog" id="health-report-dialog"><div class="stack"><div class="workspace-section-head"><h2>資料健檢報告預覽</h2><button class="btn quiet sm" id="health-report-close" type="button">關閉</button></div><div class="row"><button class="btn" id="health-report-html" type="button">下載 HTML 報告</button><button class="btn ghost" id="health-report-word" type="button">Word 報告</button><button class="btn ghost" id="health-report-pdf" type="button">列印 / 儲存 PDF</button></div><div class="health-report-document" id="health-report-content"></div></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -645,7 +665,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- BioNova Modular Scripts -->
   <script src="starfield.js?v=starlight-2"></script>
-  <script src="stat-engine.js?v=journal-1"></script>
+  <script src="stat-engine.js?v=report-2"></script>
   <dialog id="paper-dialog" aria-labelledby="paper-title">
     <div class="paper-head">
       <div><div class="view-kicker">FIGURE STUDIO</div><h2 id="paper-title">論文圖匯出</h2></div>
@@ -680,10 +700,11 @@
       </div>
     </div>
   </dialog>
-  <script src="charts.js?v=journal-1"></script>
-  <script src="publication.js?v=journal-1"></script>
-  <script src="missing-data.js?v=journal-1"></script>
-  <script src="workspace.js?v=journal-1"></script>
-  <script src="app.js?v=journal-1"></script>
+  <script src="charts.js?v=report-2"></script>
+  <script src="publication.js?v=report-2"></script>
+  <script src="missing-data.js?v=report-2"></script>
+  <script src="workspace.js?v=report-2"></script>
+  <script src="report.js?v=report-2"></script>
+  <script src="app.js?v=report-2"></script>
 </body>
 </html>

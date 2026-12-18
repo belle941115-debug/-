@@ -6,6 +6,7 @@ const cloneWork = x => JSON.parse(JSON.stringify(x));
 const healthPercent = x => `${Number(x || 0).toFixed(1)}%`;
 function dataStamp() { return `${fingerprint()}|${JSON.stringify(S.vars)}|${JSON.stringify([...S.missCodes].sort())}`; }
 function resetDataWorkspace() {
+  resetFigures();
   WORK.pending = null; WORK.history = []; WORK.activeId = null; WORK.activeName = ""; WORK.dirty = true;
   WORK.baseline = { rows: S.rows.length, missing: DataHealth.audit(S.rows, S.vars, S.missCodes).missing };
   if ($("#preview-filter")) $("#preview-filter").value = "all";
@@ -327,27 +328,161 @@ function renderExplorerFields() {
   renderExplorerChart();
 }
 function restoreExplorer(settings) {
-  if (["hist", "box", "qq", "scatter", "bar"].includes(settings.type)) $("#explore-type").value = settings.type; renderExplorerFields(); for (const k of ["x", "y", "group"]) if ([...$("#explore-" + k).options].some(o => o.value === settings[k])) $("#explore-" + k).value = settings[k]; renderExplorerChart();
+  if (!Object.hasOwn(chartNames,settings.type)) return;
+  $("#explore-type").value = settings.type;
+  renderExplorerFields();
+  for (const k of ["x","y","group"]) {
+    const el=$("#explore-"+k);
+    if ([...el.options].some(o=>o.value===settings[k])) el.value=settings[k];
+  }
+  renderExplorerChart();
 }
 function explorerSettings() { return Object.fromEntries(["type", "x", "y", "group"].map(k => [k, $("#explore-" + k).value])); }
-function renderExplorerChart() {
-  const { type, x, y, group } = explorerSettings(); let svg = "", note = "";
-  try {
-    if (!x) throw new Error("目前沒有適用的欄位，請在資料健檢確認欄位型態與分析範圍。");
-    if (type === "scatter") { if (!y) throw new Error("請選擇 Y 軸數值欄位。"); const rows = cases([x, y]); if (rows.length < 3) throw new Error("散佈圖需要至少 3 筆完整配對資料。"); svg = svgScatter(rows.map(r => +r[x]), rows.map(r => +r[y]), x, y, { fit: false }); note = `使用 ${rows.length} 筆 X/Y 配對有效資料；未顯示缺失與格式錯誤。`; }
-    else if (type === "bar") { const rows = cases([x]), lv = levels(x, rows); if (!rows.length || lv.length > 30) throw new Error("次數長條圖需要有有效資料且類別不超過 30 個。"); svg = svgBars(lv, lv.map(l => rows.filter(r => r[x] === l).length), x); note = `有效資料 ${rows.length} 筆；長條表示各類別次數。`; }
-    else { const a = cases([x]).map(r => +r[x]); if (a.length < 3) throw new Error("此圖表需要至少 3 筆有效數值。");
-      if (type === "hist") svg = svgHist(a, x);
-      if (type === "qq") svg = svgQQ(a, x);
-      if (type === "box") { const rows = cases(group ? [x, group] : [x]), lv = group ? levels(group, rows) : [x]; if (lv.length > 15) throw new Error("箱形圖分組以 15 組為限，請選擇其他類別欄位。"); svg = svgGroups(lv.map(l => rows.filter(r => !group || r[group] === l).map(r => +r[x])), lv, x, group || ""); }
-      note = `以所選欄位的有效資料繪製；缺失與數值格式錯誤不納入。${type === "box" && group ? `依「${group}」分組。` : ""}`;
+const chartNames = {hist:"直方圖", box:"箱形圖", qq:"Q–Q 圖", scatter:"散佈圖", bar:"次數長條圖"};
+// Store only field selections and formatting. Never import executable chart markup for this list.
+function chartSelection(x) {
+  if (!x || typeof x.type !== "string" || !Object.hasOwn(chartNames,x.type) || typeof x.x !== "string" || !x.x) return null;
+  const {type} = x;
+  return {type, x:x.x, y:type==="scatter" && typeof x.y==="string" ? x.y : "", group:type==="box" && typeof x.group==="string" ? x.group : ""};
+}
+function chartKey(x) { return JSON.stringify(chartSelection(x)); }
+function chartTitle(s) {
+  return chartNames[s.type]+" · "+s.x+(s.y?" × "+s.y:"")+(s.group?"（依 "+s.group+" 分組）":"");
+}
+function cleanChartState(state) {
+  const figures=[], keys=new Set(), formats=[];
+  for (const item of Array.isArray(state.figures)?state.figures:[]) {
+    const s=chartSelection(item), key=chartKey(s);
+    if (!s || keys.has(key)) continue;
+    figures.push({...s, caption:typeof item.caption==="string"?item.caption.slice(0,300):""});
+    keys.add(key);
+  }
+  for (const item of Array.isArray(state.figureFormats)?state.figureFormats:[]) {
+    const s=chartSelection(item);
+    if (!s || !item.options || typeof item.options!=="object") continue;
+    formats.push({...s, categories:typeof item.categories==="string"?item.categories:"",options:Publication.options(item.options)});
+  }
+  return {figures,figureFormats:formats,includeCurrent:state.includeCurrent!==false};
+}
+function resetFigures(s={}) {
+  Object.assign(WORK,cleanChartState(s));
+  WORK.figureError="";
+}
+function explorerFields(s) {
+  const check=(name,type)=>{
+    if (!analysisVars().some(v=>v.name===name && v.type===type)) throw Error("「"+(name || "未選擇")+"」已刪除、暫不分析或型態不符。");
+  };
+  check(s.x,s.type==="bar"?"cat":"num");
+  if(s.type==="scatter") check(s.y,"num");
+  if(s.group) check(s.group,"cat");
+  return [s.x,s.y,s.group].filter(Boolean);
+}
+function selectedFormat(s) { return WORK.figureFormats.find(f=>chartKey(f)===chartKey(s)); }
+function explorerPaper() {
+  const s=chartSelection(explorerSettings()), f=selectedFormat(s);
+  return f && f.categories===WORK.categories ? f.options : undefined;
+}
+function setExplorerPaper(options) {
+  const s=chartSelection(explorerSettings());
+  if (!s) return;
+  WORK.figureFormats=WORK.figureFormats.filter(f=>chartKey(f)!==chartKey(s));
+  WORK.figureFormats.push({...s,categories:WORK.categories,options});
+  renderFigureList();
+}
+function makeExplorer(s) {
+  if(!s) throw Error("目前沒有適用的欄位，請在資料健檢確認欄位型態與分析範圍。");
+  const {type,x,y,group}=s, rows=cases(explorerFields(s));
+  const values=rows.map(r=>+r[x]);
+  let svg, categories="", note="有效資料 "+rows.length+" 筆，排除缺失或格式錯誤 "+(S.rows.length-rows.length)+" 筆。";
+  if (type==="bar") {
+    const lv=levels(x,rows);
+    if (!rows.length || lv.length>30) throw Error("次數長條圖需要有效資料，且類別不超過 30 個。");
+    categories=JSON.stringify(lv);
+    svg=svgBars(lv,lv.map(l=>rows.filter(r=>r[x]===l).length),x);
+  } else {
+    if (rows.length<3) throw Error("此圖表需要至少 3 筆完整有效資料。");
+    if(type==="hist") svg=svgHist(values,x);
+    if(type==="qq") svg=svgQQ(values,x);
+    if(type==="scatter") svg=svgScatter(values,rows.map(r=>+r[y]),x,y,{fit:false});
+    if(type==="box") {
+      const lv=group?levels(group,rows):[x];
+      if(lv.length>15) throw Error("箱形圖分組以 15 組為限，請選擇其他類別欄位。");
+      categories=JSON.stringify(lv);
+      svg=svgGroups(lv.map(l=>rows.filter(r=>!group||r[group]===l).map(r=>+r[x])),lv,x,group);
     }
-    $("#explore-chart").innerHTML = fig(svg, esc(note));
-  } catch (e) { $("#explore-chart").innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  }
+  const f=selectedFormat(s), changed=f && f.categories!==categories;
+  return {svg,note,categories,changed,options:changed?null:f?.options};
+}
+function renderExplorerChart() {
+  WORK.figureError=""; WORK.categories="";
+  const node=$("#explore-chart");
+  try {
+    const s=chartSelection(explorerSettings()), item=makeExplorer(s);
+    WORK.categories=item.categories;
+    node.innerHTML=fig(item.svg,esc(item.note));
+    if (item.options) Publication.apply(node.querySelector("svg"),item.options);
+    if (item.changed) node.insertAdjacentHTML("beforeend",'<p class="err">類別已變動，已暫停套用舊標籤。請開啟「論文圖匯出」核對後重新套用。</p>');
+  } catch(e) { WORK.figureError=e.message;node.innerHTML='<p class="hint">'+esc(e.message)+'</p>'; }
+  renderFigureList();
+}
+function renderFigureList() {
+  const items=WORK.figures, current=chartKey(explorerSettings()), active=items.findIndex(f=>chartKey(f)===current);
+  $("#figure-pin").disabled=!!WORK.figureError || active>=0;
+  $("#figure-pin").textContent=active>=0?"已加入圖 "+(active+1):"＋ 加入報告";
+  $("#figure-count").textContent=items.length;
+  $("#include-current").checked=WORK.includeCurrent;
+  $("#include-current-wrap").hidden=!!items.length;
+  $("#figure-hint").textContent=items.length?"以下圖表會依序放進報告，並隨目前資料重繪。點「編輯」可調整論文圖設定。":"切換欄位後可再加入其他圖表。儲存專案會保留清單和每張圖的設定。";
+  $("#figure-list").innerHTML=items.map((s,i)=>{
+    let warning="";
+    try { explorerFields(s); } catch(e) {warning=e.message;}
+    const n=i+1;
+    const button=(op,label,disabled=false)=>'<button class="btn quiet sm" type="button" aria-label="圖 '+n+' '+label+'" data-figure-op="'+op+'" '+(disabled?"disabled":"")+'>'+label+'</button>';
+    return '<li data-figure-no="'+i+'" '+(i===active?'aria-current="true"':'')+'><div class="figure-title"><b>圖 '+n+'</b><span>'+esc(chartTitle(s))+'</span></div><div class="row">'+button("edit","編輯",!!warning)+button("up","上移",!i)+button("down","下移",n===items.length)+button("remove","移除")+'</div><input aria-label="圖 '+n+' 圖說" maxlength="300" placeholder="補充圖說（選填）" value="'+esc(s.caption)+'">'+(warning?'<span class="err">'+esc(warning)+' 請恢復欄位或移除此圖。</span>':"")+'</li>';
+  }).join("");
+}
+function initFigures() {
+  $("#figure-pin").onclick=()=>{
+    const s=chartSelection(explorerSettings());
+    if(!s || WORK.figureError || WORK.figures.some(f=>chartKey(f)===chartKey(s))) return;
+    WORK.figures.push({...s,caption:""});renderFigureList();markWorkspaceDirty();
+    toast("已加入圖 "+WORK.figures.length+"，可切換欄位繼續選圖。");
+  };
+  $("#include-current").onchange=e=>{WORK.includeCurrent=e.target.checked; markWorkspaceDirty();};
+  $("#figure-list").oninput=e=>{
+    const row=e.target.closest("li");
+    if(row && e.target.matches("input")) {WORK.figures[+row.dataset.figureNo].caption=e.target.value;markWorkspaceDirty();}
+  };
+  $("#figure-list").onclick=e=>{
+    const b=e.target.closest("button[data-figure-op]"); if(!b) return;
+    const i=+b.closest("li").dataset.figureNo, a=WORK.figures, op=b.dataset.figureOp;
+    if(op==="edit") {
+      restoreExplorer(a[i]);
+      const svg=$("#explore-chart svg");
+      if(svg) Publication.open(svg,null,0,"BioNova_圖"+(i+1));
+      else toast(WORK.figureError);
+    } else {
+      if(op==="remove") { a.splice(i,1); if(!a.length) WORK.includeCurrent=false; }
+      else { const j=i+(op==="up"?-1:1); if(a[j]) [a[i],a[j]]=[a[j],a[i]]; }
+      renderFigureList();
+    }
+    markWorkspaceDirty();
+  };
 }
 function explorerReportFragment() {
-  if (!$("#explore-chart svg")) return "";
-  return `<h2>自選分析圖表</h2>${exportSVG($("#explore-chart svg"))}<p>${esc($("#explore-chart figcaption")?.textContent || "")}</p>`;
+  const items=WORK.figures.length?WORK.figures:WORK.includeCurrent && $("#explore-chart svg")?[chartSelection(explorerSettings())]:[];
+  if(!items.length) return "";
+  return "<h2>自選分析圖表</h2>"+items.map((s,i)=>{
+    try {
+      const item=makeExplorer(s);
+      if(item.changed) throw Error("分組類別已變動，請編輯此圖並重新套用標籤。");
+      const holder=document.createElement("div");holder.innerHTML=item.svg;
+      let svg=holder.querySelector("svg");
+      if(item.options) svg=Publication.apply(svg,item.options);
+      return '<figure>'+exportSVG(svg)+'<figcaption><b>圖 '+(i+1)+'　'+esc(chartTitle(s))+'</b><br>'+esc(item.note)+(s.caption?" "+esc(s.caption):"")+'</figcaption></figure>';
+    } catch(e) {throw Error("報告圖 "+(i+1)+" · "+e.message);}
+  }).join("");
 }
 
 /* IndexedDB stores full workspaces, including historical numerical results. */
@@ -382,7 +517,7 @@ async function renderWorkspaceLibrary() {
 }
 function captureWorkspace(name, id = uid()) {
   formState.p = readForm();
-  return cloneWork({ format: "bionova-workspace", version: 1, id, name, updatedAt: new Date().toISOString(), state: { source: S.source, rows: S.rows, vars: S.vars, missCodes: [...S.missCodes], log: S.log, results: S.results, seq: S.seq, teach: S.teach, formState, chart: CHART, baseline: WORK.baseline, history: WORK.history, flags: [...WORK.flags], reviewKey: WORK.current, reviewTab: WORK.tab, explorer: explorerSettings(), healthChart: $("#health-chart-type").value, report: curProj() } });
+  return cloneWork({ format: "bionova-workspace", version: 1, id, name, updatedAt: new Date().toISOString(), state: { source: S.source, rows: S.rows, vars: S.vars, missCodes: [...S.missCodes], log: S.log, results: S.results, seq: S.seq, teach: S.teach, formState, chart: CHART, baseline: WORK.baseline, history: WORK.history, flags: [...WORK.flags], reviewKey: WORK.current, reviewTab: WORK.tab, explorer: explorerSettings(), figures: WORK.figures, figureFormats: WORK.figureFormats, includeCurrent: WORK.includeCurrent, healthChart: $("#health-chart-type").value, report: curProj() } });
 }
 function openWorkspaceSave() {
   $("#workspace-name").value = WORK.activeName || S.source || `分析專案_${today()}`;
@@ -432,6 +567,7 @@ function validateWorkspace(input) {
   const counts = x => ({ rows: count(x?.rows), missing: count(x?.missing) });
   s.baseline = s.baseline ? counts(s.baseline) : { rows: s.rows.length, missing: DataHealth.audit(s.rows, s.vars, new Set(s.missCodes)).missing };
   s.history = Array.isArray(s.history) ? s.history.filter(h => h && typeof h.text === "string" && typeof h.at === "string").map(h => ({ at: h.at, text: h.text, ...(h.before ? { before: counts(h.before), after: counts(h.after) } : {}), ...(Array.isArray(h.columns) ? { columns: h.columns.map(String) } : {}) })) : [];
+  Object.assign(s,cleanChartState(s));
   if (s.report) {
     if (!Array.isArray(s.report.blocks)) throw new Error("報告草稿格式不正確。");
     s.report = { name: String(s.report.name || p.name), author: String(s.report.author || "研究者"), updated: new Date().toISOString().slice(0, 10), source: s.source, csv: String(s.report.csv || ""), blocks: s.report.blocks.map(b => ({ kind: b.kind === "result" ? "result" : "note", title: String(b.title || ""), note: String(b.note || ""), headline: String(b.headline || ""), apa: safeReportHTML(b.apa), tablesHtml: safeReportHTML(b.tablesHtml), svgs: Array.isArray(b.svgs) ? b.svgs.map(safeReportHTML) : [] })) };
@@ -447,6 +583,7 @@ function restoreWorkspace(record) {
   if (["bar", "donut", "matrix"].includes(s.healthChart)) $("#health-chart-type").value = s.healthChart;
   if (s.chart) { if (s.chart.paper) CHART.paper=Publication.options(s.chart.paper); for (const k of ["style", "fontOv", "bg"]) if (typeof s.chart[k] === "string") CHART[k] = s.chart[k]; for (const k of ["size", "scale"]) if (Number.isFinite(s.chart[k]) && s.chart[k] > 0 && s.chart[k] <= 5) CHART[k] = s.chart[k]; if (Array.isArray(s.chart.custom)) CHART.custom = s.chart.custom.map(cleanStyle).filter(Boolean).slice(0, 30); applyChart(); }
   if (s.report) { s.report.id = "workspace-" + p.id; PROJS = PROJS.filter(r => r.id !== s.report.id); PROJS.unshift(s.report); CUR_PID = s.report.id; saveProjs(); } else { CUR_PID = null; saveProjs(); }
+  resetFigures(s);
   refreshAll();
   if (s.explorer) restoreExplorer(s.explorer);
   $("#data-import").open = false;
@@ -456,6 +593,7 @@ function restoreWorkspace(record) {
 function backupWorkspace(p) { saveFile(`${p.name.replace(/[\\/:*?"<>|]/g, "_")}.bionova.json`, JSON.stringify(p, null, 2), "application/json"); }
 
 function initDataWorkspace() {
+  initFigures();
   WORK.ready = true; renderExplorerFields(); renderWorkspaceLibrary();
   bindReview();
   $(".header-import").addEventListener("click", () => {
