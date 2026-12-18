@@ -1008,7 +1008,7 @@ function wordify(html) {
     .replace(/<p class="tnote">/g, '<p style="font-size:10pt">');
 }
 function resultFragment(r, withCharts) {
-  return `<h2 style="font-size:14pt">${esc(r.title)}</h2>${r.dataStamp && r.dataStamp !== dataStamp() ? "<p><b>資料版本提醒：此為清理或修改前的分析結果，請以目前資料重新計算。</b></p>" : ""}<p>${r.headline}</p>${r.tables.map(wordify).join("")}${withCharts ? $$("#res-" + r.id + " svg.chart").map(s => `<figure>${exportSVG(s)}</figure>`).join("") : ""}${r.plan ? `<p style="font-size:10.5pt">${r.plan}</p>` : ""}<p><b>APA 報告文字：</b>${r.apa}</p><p style="font-size:10.5pt"><b>假設檢查：</b>${r.checks.map(c => `［${pillTxt[c.s]}］${c.name}：${c.text}`).join("；")}</p>`;
+  return `<h2 style="font-size:14pt">${esc(r.title)}</h2>${r.dataStamp && r.dataStamp !== dataStamp() ? "<p><b>資料版本提醒：此為清理或修改前的分析結果，請以目前資料重新計算。</b></p>" : ""}<p>${r.headline}</p>${r.tables.map(wordify).join("")}${withCharts ? $$("#res-" + r.id + " svg.chart").map(s => `<figure>${exportSVG(s)}<figcaption>${esc((s.closest("figure")?.querySelector("figcaption")?.textContent || "").replace("；滑過資料點可檢視精確值。","。"))}</figcaption></figure>`).join("") : ""}${r.plan ? `<p style="font-size:10.5pt">${r.plan}</p>` : ""}<p><b>APA 報告文字：</b>${r.apa}</p><p style="font-size:10.5pt"><b>假設檢查：</b>${r.checks.map(c => `［${pillTxt[c.s]}］${c.name}：${c.text}`).join("；")}</p>`;
 }
 function copyRich(html, plain) {
   try {
@@ -1073,13 +1073,6 @@ function resultToLaTeX(r) {
   return `% === ${r.title} ===\n\\section*{${texEsc(r.title)}}\n${tbs}\n\n\\noindent\\textbf{APA 報告文字：} ${texEsc(apa)}\n`;
 }
 
-$("#dl-word").addEventListener("click", () => {
-  if (!S.results.length) { toast("尚無分析結果"); return; }
-  const body = `<h1>BioNova 生物統計分析報告</h1><p>日期：${today()}｜資料：${esc(S.source)}（N = ${S.rows.length}）｜指紋：${fingerprint()}</p>` + healthReportBody(false) + explorerReportFragment() +
-    [...S.results].reverse().map(r => resultFragment(r, false)).join("");
-  const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>BioNova Report</title><style>body{font-family:'Times New Roman','PMingLiU',serif;font-size:12pt;line-height:1.6}table{border-collapse:collapse;width:100%}</style></head><body>${body}</body></html>`;
-  saveFile(`BioNova_分析報告_${today()}.doc`, "\uFEFF" + doc, "application/msword;charset=utf-8");
-});
 $("#dl-latex").addEventListener("click", () => {
   if (!S.results.length) { toast("尚無分析結果"); return; }
   const tex = `% BioNova Statistical Observatory LaTeX Export (requires \\usepackage{booktabs})\n% Date: ${today()} | Source: ${S.source} | Fingerprint: ${fingerprint()}\n\n` +
@@ -1107,10 +1100,6 @@ $("#dl-json").addEventListener("click", () => {
   };
   saveFile(`BioNova_結果_${today()}.json`, JSON.stringify(payload, null, 2), "application/json");
 });
-$("#dl-pdf").addEventListener("click", () => {
-  if (!S.results.length) { toast("尚無分析結果可列印"); return; }
-  window.print();
-});
 $("#dl-xlsx").addEventListener("click", () => {
   if (typeof XLSX === "undefined") { toast("Excel 元件未載入"); return; }
   if (!S.results.length) { toast("尚無分析結果"); return; }
@@ -1134,15 +1123,6 @@ $("#dl-xlsx").addEventListener("click", () => {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dataAoa()), "原始資料");
   saveFile(`BioNova_統計結果_${today()}.xlsx`, xlsxBytes(wb));
 });
-const REPORT_CSS = `body{font-family:'Times New Roman','Noto Serif TC','PMingLiU',serif;max-width:860px;margin:32px auto;padding:0 22px;color:#0f172a;line-height:1.75}svg{width:100%;max-width:580px;height:auto;display:block}figure{margin:10px 0}figcaption{font-size:10pt;color:#475569}h2{border-top:1px solid #cbd5e1;padding-top:16px;margin-top:28px}`;
-$("#dl-html").addEventListener("click", () => {
-  if (!S.results.length) { toast("尚無分析結果"); return; }
-  const body = `<h1>BioNova 生物統計分析報告</h1><p>產生日期：${today()}｜資料集：${esc(S.source)}（${S.rows.length} 筆）｜資料指紋 ${fingerprint()}｜BioNova v${VERSION}</p>` + healthReportBody() + explorerReportFragment() +
-    [...S.results].reverse().map(r => resultFragment(r, true)).join("") +
-    `<h2>分析步驟紀錄</h2><ol>${S.log.map(l => `<li>[${l.t}] ${esc(l.kind)}：${esc(l.text)}</li>`).join("")}</ol>`;
-  saveFile(`BioNova_分析報告_${today()}.html`, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>BioNova 生物統計分析報告</title><style>${REPORT_CSS}</style></head><body>${body}</body></html>`, "text/html;charset=utf-8");
-});
-
 /* ------------------------------------------------------------------ Advisor */
 const QS = [
   ["describe", "描述資料分布", "了解平均、中位數、偏態與缺失"],
